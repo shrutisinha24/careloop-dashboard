@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareLoop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Design plan: a ward-round tool. Cool paper page, white sheets, deep navy ink for chrome.
+   Colour is spent only on clinical state (green / amber / red) and the two chart series.
+   Signature element: the escalation ladder (patient -> family -> nurse -> doctor -> emergency). */
+:root{
+  --page:#EDF1F3; --sheet:#FFFFFF; --sheet-2:#F5F8F9; --ink:#12212C; --ink-2:#566873; --line:#DCE3E8; --grid:#E7ECEF; --axis:#C2CCD3;
+  --brand:#10283D; --on-brand:#FFFFFF; --focus:#2457D6;
+  --s1:#257de0; --s2:#f47230;
+  --good:#0aac23; --warn:#fbb315; --crit:#dc3c3d;
+  --good-ink:#0b6b1a; --warn-ink:#7a5200; --crit-ink:#a8191b;
+  --good-bg:#E4F5E7; --warn-bg:#FFF2D4; --crit-bg:#FCE6E6;
+  --shadow:0 1px 2px rgba(16,40,61,.06);
+  --font-d:"Bricolage Grotesque","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --font-b:"Public Sans","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --page:#0D1418; --sheet:#151E24; --sheet-2:#1A252C; --ink:#E8EEF1; --ink-2:#93A4AE; --line:#26343D; --grid:#222E36; --axis:#3A4A54;
+  --brand:#E8EEF1; --on-brand:#0D1418; --focus:#7EA2FF;
+  --s1:#338ced; --s2:#e76624;
+  --good-ink:#53c556; --warn-ink:#f5c04a; --crit-ink:#ff8f90;
+  --good-bg:#12301A; --warn-bg:#35290B; --crit-bg:#3A1717;
+  --shadow:none;}}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#0D1418; --sheet:#151E24; --sheet-2:#1A252C; --ink:#E8EEF1; --ink-2:#93A4AE; --line:#26343D; --grid:#222E36; --axis:#3A4A54;
+  --brand:#E8EEF1; --on-brand:#0D1418; --focus:#7EA2FF;
+  --s1:#338ced; --s2:#e76624;
+  --good-ink:#53c556; --warn-ink:#f5c04a; --crit-ink:#ff8f90;
+  --good-bg:#12301A; --warn-bg:#35290B; --crit-bg:#3A1717;
+  --shadow:none;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--ink);font:400 14px/1.45 var(--font-b);-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{font-family:var(--font-d);font-weight:700;margin:0;letter-spacing:-.01em;text-wrap:balance}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+a{color:var(--focus)}
+/* ---- shared ---- */
+.muted{color:var(--ink-2)}.small{font-size:12.5px}.pad{padding:14px}
+.vh{margin:4px 0 14px}.vh h2{font-size:26px}.vh p{margin-top:4px;max-width:70ch}
+.card{background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow);min-width:0}
+.card h3{font-size:16px;margin-bottom:10px}
+.card+.card,.grid2+.card,.card+.grid2,.strip+.grid2,.vh+.card{margin-top:14px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid2 .card{margin-top:0}
+.ch{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px}.ch h3{margin:0}
+.ax{font-size:11px;fill:var(--ink-2);color:var(--ink-2)}
+.lb{font-size:12px;font-weight:600;fill:var(--ink)}
+svg text{font-family:var(--font-b)}
+.chart{width:100%;overflow:hidden}.chart svg{display:block;max-width:100%;height:auto}
+.legend{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--ink-2);margin:6px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend .sw{width:12px;height:3px;border-radius:2px;display:inline-block}
+.legend.lg .sw{height:10px;width:10px;border-radius:3px}
+.tblw{overflow:auto;max-height:260px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%}th,td{padding:6px 10px;text-align:left;border-bottom:1px solid var(--line);font-size:13px}th{background:var(--sheet-2);font-weight:600;position:sticky;top:0}
+table.plain th{background:none;position:static;width:34%;white-space:nowrap;vertical-align:top}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 7px;border-radius:999px;font-weight:600;font-size:12.5px;white-space:nowrap}
+.badge.red{background:var(--crit-bg);color:var(--crit-ink)}.badge.amber{background:var(--warn-bg);color:var(--warn-ink)}.badge.green{background:var(--good-bg);color:var(--good-ink)}
+.badge.red svg{color:var(--crit)}.badge.amber svg{color:var(--warn)}.badge.green svg{color:var(--good)}
+.why{margin:0;padding-left:18px;display:grid;gap:5px}
+a{text-underline-offset:2px}
+/* ---- kpi strip ---- */
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--sheet);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:2px;align-content:start}
+.tl{font-size:12.5px;color:var(--ink-2)}.tv{font:700 26px/1.1 var(--font-d)}.ts{font-size:12px;color:var(--ink-2)}
+/* ---- round ---- */
+.round{display:grid;grid-template-columns:340px minmax(0,1fr);gap:14px;align-items:start}
+.plist{background:var(--sheet);border:1px solid var(--line);border-radius:12px;position:sticky;top:76px;max-height:calc(100vh - 92px);display:flex;flex-direction:column;overflow:hidden}
+.ptools{padding:10px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.ptools input{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--sheet-2);width:100%}
+.chips,.qc{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--sheet);border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--ink)}
+.chip:hover{background:var(--sheet-2)}.chip.on{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+.pl{list-style:none;margin:0;padding:0;overflow:auto}
+.pl .empty{padding:16px;color:var(--ink-2)}
+.prow{all:unset;box-sizing:border-box;display:flex;gap:10px;width:100%;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.prow:hover{background:var(--sheet-2)}.prow.sel{background:var(--sheet-2);box-shadow:inset 0 0 0 2px var(--brand)}
+.prow:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.stripe{width:5px;border-radius:0 3px 3px 0;flex:none;align-self:stretch}
+.prow.red .stripe{background:var(--crit)}.prow.amber .stripe{background:var(--warn)}.prow.green .stripe{background:var(--good)}
+.pmain{display:grid;gap:2px;min-width:0;flex:1}.pname{font-weight:600}.pmeta{font-size:12px;color:var(--ink-2)}.preason{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.pside{display:grid;gap:3px;justify-items:end;text-align:right;flex:none}.pvals{font-size:12px}.pago{font-size:12px;color:var(--ink-2)}
+.detail{display:grid;gap:14px;min-width:0}.detail>.card,.detail>.grid2{margin:0}
+.dh{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;background:var(--sheet);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.dh h2{font-size:24px}.dscore{display:grid;gap:6px;justify-items:end;align-content:start}.sc{font-size:13px;color:var(--ink-2)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.facts>div{background:var(--sheet);border:1px solid var(--line);border-radius:10px;padding:9px 12px;display:grid;gap:2px}
+.fl{font-size:12.5px;color:var(--ink-2)}.fv{font-weight:600;font-size:15px}
+.als{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.al{display:flex;gap:8px;align-items:flex-start;padding-top:8px;border-top:1px solid var(--line);font-size:13px}.al>span:first-child{margin-top:2px}.al.red>span:first-child{color:var(--crit)}.al.amber>span:first-child{color:var(--warn)}.al.green>span:first-child{color:var(--good)}.alt{flex:1}
+.brief{white-space:normal;font-size:13.5px;line-height:1.55;max-width:70ch}
+.meals{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-size:13px}
+/* ---- ladder ---- */
+.ladder ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);position:relative}
+.rung{display:grid;justify-items:center;gap:2px;position:relative;text-align:center;font-size:12.5px}
+.rung:not(:last-child)::after{content:"";position:absolute;top:14px;left:calc(50% + 17px);right:calc(-50% + 17px);height:3px;border-radius:2px;background:var(--axis)}
+.rung.done:not(:last-child)::after{background:var(--c)}
+.rc{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;border:2px solid var(--axis);background:var(--sheet);color:var(--ink-2);position:relative;z-index:1}
+.rung.done .rc{background:var(--c);border-color:var(--c);color:#fff}
+.rung.now .rc{background:var(--c);border-color:var(--c);color:#12212C;box-shadow:0 0 0 4px var(--sheet),0 0 0 6px var(--c);animation:pulse 2.2s ease-out 2}
+.rung.next .rc,.rung.idle .rc{border-style:dashed}
+.rn{font-weight:600;margin-top:4px}.rs{color:var(--ink-2);font-size:12px}
+.rung.now .rn{color:var(--ink)}
+.lline{margin-top:10px;font-size:13px;padding:8px 10px;background:var(--sheet-2);border-radius:8px}
+.ladder.big .rc{width:38px;height:38px}.ladder.big .rung:not(:last-child)::after{top:18px;left:calc(50% + 22px);right:calc(-50% + 22px)}
+@keyframes pulse{0%{box-shadow:0 0 0 4px var(--sheet),0 0 0 6px var(--c)}60%{box-shadow:0 0 0 4px var(--sheet),0 0 0 12px transparent}100%{box-shadow:0 0 0 4px var(--sheet),0 0 0 6px var(--c)}}
+/* ---- adherence strip ---- */
+.adh{display:flex;gap:8px;align-items:center}.adh .rows{display:grid;gap:3px;font-size:11px;color:var(--ink-2)}.adh .rows span{height:16px;line-height:16px}
+.adh .cols{display:grid;grid-template-columns:repeat(30,minmax(5px,1fr));gap:3px;flex:1}.col{display:grid;gap:3px}
+i.c{display:block;height:16px;border-radius:3px;background:var(--grid)}i.c.ok{background:var(--good)}i.c.miss{background:var(--crit)}i.c.wait{background:var(--axis)}i.c.none{background:transparent;border:1px dashed var(--axis)}
+.legend i.c{display:inline-block;width:12px;height:12px}
+/* ---- phones ---- */
+.phones-top{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px}.phones-top h2{font-size:26px}.phones-top p{max-width:70ch;margin-top:4px}.pc{display:flex;gap:8px;flex-wrap:wrap}
+.phones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:14px}
+.phone{background:var(--sheet);border:1px solid var(--line);border-radius:22px;display:flex;flex-direction:column;overflow:hidden;min-height:520px;box-shadow:var(--shadow)}
+.ph{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--brand);color:var(--on-brand);line-height:1.25}.ph small{opacity:.8}
+.av{width:32px;height:32px;border-radius:50%;background:var(--on-brand);color:var(--brand);display:grid;place-items:center;font-weight:700;flex:none}
+.msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:var(--page);max-height:420px;min-height:260px}
+.b{max-width:86%;padding:7px 10px 4px;border-radius:14px;font-size:13px;display:grid;gap:3px;white-space:pre-wrap}
+.b.me{align-self:flex-end;background:var(--brand);color:var(--on-brand);border-bottom-right-radius:4px}
+.b.them{align-self:flex-start;background:var(--sheet);border:1px solid var(--line);border-bottom-left-radius:4px}
+.b time{font-size:10.5px;opacity:.7;justify-self:end}.b .bt{white-space:pre-wrap}
+.vn{display:flex;align-items:center;gap:8px}.vl{font-size:12px;opacity:.85}.wave{opacity:.9}
+.pic{width:150px;height:100px;border-radius:8px;display:block}
+.sysmsg{align-self:center;font-size:11.5px;color:var(--ink-2);background:var(--sheet-2);padding:2px 10px;border-radius:999px}
+.comp{border-top:1px solid var(--line);padding:10px;display:grid;gap:8px;background:var(--sheet)}
+.cf{display:flex;gap:6px}.cf input{flex:1;min-width:0;padding:7px 10px;border:1px solid var(--line);border-radius:999px;background:var(--sheet-2)}
+.qc .chip{font-size:12px;padding:3px 9px}
+/* ---- impact ---- */
+.roi-g{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px}
+.roi-in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.fld{display:grid;gap:4px;font-size:12.5px;align-content:start}.fld>span:first-child{font-weight:600}
+.inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--sheet-2);overflow:hidden}
+.inp input{border:0;background:none;padding:7px 9px;width:100%;min-width:0;font-variant-numeric:tabular-nums}.inp input:focus-visible{outline:none}.inp:focus-within{outline:2px solid var(--focus)}
+.inp em{font-style:normal;color:var(--ink-2);padding:0 9px;white-space:nowrap;font-size:12px}
+.roi-out{background:var(--sheet-2);border-radius:10px;padding:16px;display:grid;gap:12px;align-content:start}
+.big{display:grid}.big .num{font:700 34px/1.1 var(--font-d)}.big span:last-child{color:var(--ink-2)}
+.roi-out dl{margin:0;display:grid;gap:6px}.roi-out dl div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding-bottom:5px}.roi-out dt{color:var(--ink-2)}.roi-out dd{margin:0;font-weight:600}
+.be{font-size:13.5px}
+/* ---- how ---- */
+.facts3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:6px 0 10px}.big2{font:700 30px/1.1 var(--font-d);display:block;margin-bottom:4px}
+.flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin:6px 0 14px}
+.node{background:var(--sheet-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:3px;align-content:start;flex:1;min-width:150px}.node span{font-size:12.5px;color:var(--ink-2)}
+.node.in{border-top:3px solid var(--s1)}.node.out{border-top:3px solid var(--brand)}
+.arr{width:22px;flex:none;align-self:center;position:relative;height:2px;background:var(--axis);margin:0 2px}.arr::after{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left:7px solid var(--axis);border-right:0}
+.flow2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.src a{word-break:break-word}
+/* ---- responsive ---- */
+@media (max-width:1100px){.phones{grid-template-columns:repeat(2,minmax(0,1fr))}.round{grid-template-columns:300px minmax(0,1fr)}}
+@media (max-width:820px){.round,.grid2,.roi-g,.facts3,.flow2{grid-template-columns:1fr}.plist{position:static;max-height:420px}.arr{display:none}.flow{gap:8px}.roi-in{grid-template-columns:1fr}.phones{grid-template-columns:1fr}.main,main{padding:12px}.top-in{padding:8px 12px;gap:10px}.tabs{margin-left:0;width:100%;overflow-x:auto;flex-wrap:nowrap}.tab{white-space:nowrap}.rs{display:none}}
+.card .ladder+p{margin-top:14px}
+.top .tabs{margin-left:0}
+@media (max-width:820px){.top .tabs{width:100%;overflow-x:auto;flex-wrap:nowrap}.top .tab{white-space:nowrap}}
+</style>
+</head>
+
+<body>
+<style>
+.top{position:sticky;top:0;z-index:20;background:var(--sheet);border-bottom:1px solid var(--line)}
+.top-in{max-width:1440px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font:700 20px var(--font-d);letter-spacing:-.02em}
+.brand svg{flex:none}
+.tabs{display:flex;gap:2px;margin-left:8px;flex-wrap:wrap}
+.tab{border:0;background:none;padding:8px 14px;border-radius:8px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.tab:hover{background:var(--sheet-2)}
+.tab[aria-selected="true"]{background:var(--brand);color:var(--on-brand)}
+.top-r{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:none;padding:6px 12px;font-weight:600;color:var(--ink-2);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--sheet-2);color:var(--ink);box-shadow:inset 0 -2px 0 var(--brand)}
+.btn{border:1px solid var(--line);background:var(--sheet);border-radius:8px;padding:6px 12px;font-weight:600;cursor:pointer}
+.btn:hover{background:var(--sheet-2)}
+.btn.pri{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+.btn.pri:hover{opacity:.9}
+.btn.sm{padding:4px 9px;font-size:12.5px}
+.sim-flag{font-size:12.5px;color:var(--ink-2);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block}
+.dot.live{background:var(--good)}
+main{max-width:1440px;margin:0 auto;padding:18px 20px 60px}
+.view{display:none}.view.on{display:block}
+</style>
+<header class="top">
+  <div class="top-in">
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="var(--brand)"/><path d="M4 16h5l3-7 5 13 3-6h6" fill="none" stroke="var(--on-brand)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      CareLoop
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button class="tab" role="tab" data-view="round" aria-selected="true">Today's round</button>
+      <button class="tab" role="tab" data-view="phones" aria-selected="false">Live phones</button>
+      <button class="tab" role="tab" data-view="impact" aria-selected="false">Hospital impact</button>
+      <button class="tab" role="tab" data-view="how" aria-selected="false">How it works</button>
+    </nav>
+    <div class="top-r">
+      <span class="sim-flag" id="modeFlag"><span class="dot" id="modeDot"></span><span id="modeText">Simulated data</span></span>
+      <div class="seg" role="group" aria-label="Data source">
+        <button id="modeDemo" aria-pressed="true">Demo</button>
+        <button id="modeLive" aria-pressed="false">Live</button>
+      </div>
+      <button class="btn" id="themeBtn" aria-label="Switch colour theme">Theme</button>
+    </div>
+  </div>
+</header>
+<main>
+  <section id="view-round" class="view on" aria-label="Today's round"></section>
+  <section id="view-phones" class="view" aria-label="Live phones"></section>
+  <section id="view-impact" class="view" aria-label="Hospital impact"></section>
+  <section id="view-how" class="view" aria-label="How it works"></section>
+</main>
+<dialog id="liveDlg" style="border:1px solid var(--line);border-radius:12px;background:var(--sheet);color:var(--ink);max-width:460px;width:calc(100% - 32px);padding:20px">
+  <form method="dialog" id="liveForm" style="display:grid;gap:12px">
+    <h3>Connect to Supabase</h3>
+    <p style="color:var(--ink-2)">Live mode reads your own Supabase project and refreshes every few seconds, so alerts from real Telegram messages appear here. It needs the downloaded dashboard file; the hosted preview cannot reach other servers.</p>
+    <label for="sbUrl" style="font-weight:600">Project URL</label>
+    <input id="sbUrl" placeholder="https://abcd1234.supabase.co" style="padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--sheet-2)">
+    <label for="sbKey" style="font-weight:600">Anon (public) key</label>
+    <input id="sbKey" placeholder="eyJ..." style="padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--sheet-2)">
+    <p id="liveErr" style="color:var(--crit-ink);min-height:1.2em"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" type="button" id="liveCancel">Cancel</button>
+      <button class="btn pri" type="submit" id="liveGo">Connect</button>
+    </div>
+  </form>
+</dialog>
+<div id="tip" role="tooltip" style="position:fixed;z-index:50;pointer-events:none;display:none;background:var(--brand);color:var(--on-brand);padding:7px 10px;border-radius:8px;font-size:12.5px;line-height:1.4;max-width:240px;box-shadow:0 4px 14px rgba(0,0,0,.2)"></div>
+
+<script>
+/* CareLoop risk + escalation engine
+ * ------------------------------------------------------------
+ * One source of truth. The same code runs:
+ *   - inside n8n Code nodes (inlined by tools/build_workflows.js)
+ *   - in the dashboard (inlined by tools/build_dashboard.js)
+ *   - in the seed generator and unit tests (require)
+ *
+ * IMPORTANT: this is decision SUPPORT. It never diagnoses and never
+ * suggests changing a medicine. Thresholds are defaults that mirror
+ * commonly used guideline cut-offs and MUST be reviewed and set by the
+ * treating doctor (see docs/SAFETY_AND_PRIVACY.md).
+ */
+
+const CARELOOP_CFG = {
+  glucose: { severeLow: 54, low: 70, fastingHigh: 130, high: 180, veryHigh: 250, critical: 350 },
+  bp: { crisisSys: 180, crisisDia: 120, stage2Sys: 160, stage2Dia: 100, stage1Sys: 140, stage1Dia: 90, lowSys: 90, lowDia: 60 },
+  levels: { amber: 25, red: 55 },
+  windowDays: 7,
+  noDataDays1: 3,
+  noDataDays2: 5,
+  missedDoseGraceMin: 45,
+  // minutes an alert may stay open before it climbs to the next tier
+  sla: { 1: 30, 2: 30, 3: 60, 4: 15 }
+};
+
+const RED_FLAG_WORDS = [
+  'chest pain', 'chest heaviness', 'chest tightness', 'chest pressure', 'breathless', 'short of breath',
+  'shortness of breath', 'difficulty breathing', 'faint', 'fainted', 'passed out', 'unconscious',
+  'confused', 'confusion', 'slurred', 'numbness', 'weakness on one side', 'severe headache',
+  'blurred vision', 'vomiting', 'seizure', 'sweating a lot', 'cold sweat'
+];
+const MILD_WORDS = ['dizzy', 'dizziness', 'tired', 'fatigue', 'thirsty', 'headache', 'nausea', 'weak', 'shaky', 'blurry'];
+
+function _num(x) { return x === null || x === undefined || x === '' ? null : Number(x); }
+function _t(x) { return new Date(x).getTime(); }
+function _mean(a) { return a.length ? a.reduce((s, v) => s + v, 0) / a.length : null; }
+
+function findSymptoms(text) {
+  const t = String(text || '').toLowerCase();
+  return {
+    red: RED_FLAG_WORDS.filter(w => t.includes(w)),
+    mild: MILD_WORDS.filter(w => t.includes(w))
+  };
+}
+
+/**
+ * computeRisk({ readings, doses, now, cfg })
+ *  readings: [{recorded_at, glucose, glucose_context, systolic, diastolic, symptoms}]
+ *  doses:    [{scheduled_for, status}]  status: taken | missed | pending
+ * returns { score, level, override, reasons[], metrics{} }
+ */
+function computeRisk({ readings = [], doses = [], now = new Date(), cfg = CARELOOP_CFG }) {
+  const nowMs = _t(now);
+  const DAY = 86400000;
+  const reasons = [];
+  let score = 0;
+  let override = false;
+
+  const rs = readings
+    .filter(r => nowMs - _t(r.recorded_at) <= cfg.windowDays * DAY && _t(r.recorded_at) <= nowMs + 60000)
+    .sort((a, b) => _t(b.recorded_at) - _t(a.recorded_at));
+
+  const gl = rs.filter(r => _num(r.glucose) !== null);
+  const bp = rs.filter(r => _num(r.systolic) !== null && _num(r.diastolic) !== null);
+  const G = cfg.glucose, B = cfg.bp;
+
+  // ---- glucose ---------------------------------------------------------
+  let latestGlucose = null;
+  if (gl.length) {
+    const g = _num(gl[0].glucose);
+    latestGlucose = g;
+    const ctx = gl[0].glucose_context || 'random';
+    const hi = ctx === 'fasting' ? G.fastingHigh : G.high;
+    if (g < G.severeLow) { score += 70; override = true; reasons.push(`Glucose ${g} mg/dL is dangerously low`); }
+    else if (g < G.low) { score += 35; reasons.push(`Glucose ${g} mg/dL is low`); }
+    else if (g > G.critical) { score += 55; reasons.push(`Glucose ${g} mg/dL is very high (>${G.critical})`); }
+    else if (g > G.veryHigh) { score += 35; reasons.push(`Glucose ${g} mg/dL is high (>${G.veryHigh})`); }
+    else if (g > hi) { score += 15; reasons.push(`Glucose ${g} mg/dL above ${hi}${ctx === 'fasting' ? ' (fasting)' : ''}`); }
+
+    const avg7 = _mean(gl.map(r => _num(r.glucose)));
+    if (gl.length >= 3) {
+      if (avg7 > 200) { score += 15; reasons.push(`7-day average glucose ${Math.round(avg7)} mg/dL`); }
+      else if (avg7 > 160) { score += 8; reasons.push(`7-day average glucose ${Math.round(avg7)} mg/dL`); }
+    }
+    if (gl.length >= 6) {
+      const recent = _mean(gl.slice(0, 3).map(r => _num(r.glucose)));
+      const prior = _mean(gl.slice(3, 6).map(r => _num(r.glucose)));
+      if (prior > 0 && (recent - prior) / prior > 0.15) { score += 10; reasons.push('Glucose trending up over the last readings'); }
+    }
+  }
+
+  // ---- blood pressure ---------------------------------------------------
+  let latestBP = null;
+  if (bp.length) {
+    const s = _num(bp[0].systolic), d = _num(bp[0].diastolic);
+    latestBP = `${s}/${d}`;
+    if (s >= B.crisisSys || d >= B.crisisDia) { score += 60; override = true; reasons.push(`BP ${s}/${d} is in the crisis range`); }
+    else if (s >= B.stage2Sys || d >= B.stage2Dia) { score += 28; reasons.push(`BP ${s}/${d} is very high`); }
+    else if (s >= B.stage1Sys || d >= B.stage1Dia) { score += 12; reasons.push(`BP ${s}/${d} is above target`); }
+    else if (s < B.lowSys || d < B.lowDia) { score += 20; reasons.push(`BP ${s}/${d} is low`); }
+
+    if (bp.length >= 3 && bp.slice(0, 3).every(r => _num(r.systolic) >= B.stage1Sys || _num(r.diastolic) >= B.stage1Dia)) {
+      score += 10; reasons.push('BP above target in the last 3 readings');
+    }
+    if (bp.length >= 6) {
+      const r3 = _mean(bp.slice(0, 3).map(r => _num(r.systolic)));
+      const p3 = _mean(bp.slice(3, 6).map(r => _num(r.systolic)));
+      if (r3 - p3 > 8) { score += 8; reasons.push('Systolic BP trending up'); }
+    }
+  }
+
+  // ---- adherence ----------------------------------------------------------
+  const ds = doses.filter(x => nowMs - _t(x.scheduled_for) <= cfg.windowDays * DAY);
+  const resolved = ds.filter(x => x.status === 'taken' || x.status === 'missed');
+  const taken7 = resolved.filter(x => x.status === 'taken').length;
+  const adherence7d = resolved.length ? taken7 / resolved.length : null;
+  const missed72 = ds.filter(x => x.status === 'missed' && nowMs - _t(x.scheduled_for) <= 3 * DAY).length;
+  if (missed72 > 0) { score += Math.min(24, missed72 * 6); reasons.push(`${missed72} missed dose${missed72 > 1 ? 's' : ''} in the last 3 days`); }
+  if (adherence7d !== null && resolved.length >= 4 && adherence7d < 0.7) { score += 10; reasons.push(`7-day adherence ${Math.round(adherence7d * 100)}%`); }
+
+  // ---- symptoms (last 24h) -----------------------------------------------
+  const recentSym = rs.filter(r => nowMs - _t(r.recorded_at) <= DAY && r.symptoms);
+  const symText = recentSym.map(r => r.symptoms).join(' ; ');
+  const sym = findSymptoms(symText);
+  if (sym.red.length) { score += 50; override = true; reasons.push(`Reported warning symptom: ${sym.red[0]}`); }
+  else if (sym.mild.length) { score += 8; reasons.push(`Reported symptom: ${sym.mild[0]}`); }
+
+  // ---- silence -----------------------------------------------------------------
+  const lastAny = readings.length ? Math.max(...readings.map(r => _t(r.recorded_at))) : null;
+  const daysSilent = lastAny ? (nowMs - lastAny) / DAY : null;
+  if (daysSilent !== null && daysSilent >= cfg.noDataDays2) { score += 20; reasons.push(`No reading for ${Math.floor(daysSilent)} days`); }
+  else if (daysSilent !== null && daysSilent >= cfg.noDataDays1) { score += 10; reasons.push(`No reading for ${Math.floor(daysSilent)} days`); }
+
+  score = Math.min(100, Math.round(score));
+  let level = score >= cfg.levels.red ? 'red' : score >= cfg.levels.amber ? 'amber' : 'green';
+  if (override) level = 'red';
+
+  return {
+    score, level, override, reasons,
+    metrics: {
+      latestGlucose, latestBP,
+      adherence7d: adherence7d === null ? null : Math.round(adherence7d * 100),
+      missed72, daysSilent: daysSilent === null ? null : Math.round(daysSilent * 10) / 10
+    }
+  };
+}
+
+const TIER_NAMES = { 1: 'Patient nudge', 2: 'Family alert', 3: 'Nurse task', 4: 'Doctor alert', 5: 'Emergency' };
+
+/**
+ * planEscalation({ patient, team, risk, openAlerts, now })
+ *  patient: {id,name,telegram_chat_id,family_name,family_chat_id,...}
+ *  team:    {doctor:{name,telegram_chat_id}, nurse:{...}}
+ *  openAlerts: [{id, level, tier, status, created_at}]
+ * returns { action, tier, alert, resolveIds[], escalateIds[], notifications[] }
+ *  notifications: [{ to: 'patient|family|nurse|doctor', chat_id, text }]
+ */
+function planEscalation({ patient, team = {}, risk, openAlerts = [], now = new Date() }) {
+  const out = { action: 'none', tier: 0, alert: null, resolveIds: [], escalateIds: [], notifications: [] };
+  const open = openAlerts.filter(a => a.status === 'open' || a.status === 'acknowledged'); // being handled
+  const highestOpen = open.reduce((m, a) => Math.max(m, a.tier || 0), 0);
+  const why = risk.reasons.slice(0, 3).join('; ');
+  const pName = patient.name || 'The patient';
+  const first = pName.split(' ')[0];
+  const m = risk.metrics || {};
+
+  const push = (to, chat_id, text) => { if (chat_id) out.notifications.push({ to, chat_id: String(chat_id), text }); };
+  const D = team.doctor || {}, N = team.nurse || {};
+
+  if (risk.level === 'green') {
+    if (open.length) {
+      out.action = 'resolve';
+      out.resolveIds = open.map(a => a.id);
+      push('patient', patient.telegram_chat_id, `Good news ${first} - your latest readings look back in your usual range. Keep going with your medicines and routine. I'm still checking in every day.`);
+      push('family', patient.family_chat_id, `Update: ${pName}'s readings are back in range. The earlier alert is closed.`);
+    }
+    return out;
+  }
+
+  const lowSugar = m.latestGlucose !== null && m.latestGlucose !== undefined && m.latestGlucose < CARELOOP_CFG.glucose.low;
+
+  if (risk.level === 'amber') {
+    if (open.length) return out; // already being handled; the SLA watcher climbs the ladder if nothing improves
+    out.action = 'alert'; out.tier = 1;
+    out.alert = { level: 'amber', tier: 1, reason: why };
+    push('patient', patient.telegram_chat_id,
+      lowSugar
+        ? `Hi ${first}, your sugar looks low. If you are awake and able to swallow, take a quick sugar source (like juice or glucose tablets) and re-check in 15 minutes - and follow what your doctor has told you. Please tell me the new number. If you feel faint or confused, call 112.`
+        : `Hi ${first}, your latest reading is a little higher than your usual range (${why}). Please rest, drink some water, take your medicines exactly as your doctor prescribed, and re-check in about 30 minutes. Reply with the new number or tell me how you feel.`);
+    return out;
+  }
+
+  // ---- red ------------------------------------------------------------------------
+  const emergency = risk.override === true;
+  const tier = emergency ? 5 : 4;
+  if (highestOpen >= tier && open.some(a => a.level === 'red')) return out; // already red + escalated
+  out.action = 'alert'; out.tier = tier;
+  out.alert = { level: 'red', tier, reason: why };
+  out.escalateIds = open.map(a => a.id);
+
+  push('patient', patient.telegram_chat_id, emergency
+    ? `${first}, this needs attention right now. I have alerted your doctor, nurse and family. Please stay seated, do not be alone, and keep your phone near you. If you have chest pain, trouble breathing, confusion, fainting or weakness on one side, call 112 now.`
+    : `${first}, your readings need your doctor's attention (${why}). I have alerted your care team and family. Please rest and stay reachable - someone will contact you shortly.`);
+  push('family', patient.family_chat_id,
+    `URGENT: ${pName} - ${why}. ${emergency ? 'Please call them now and be ready to call 112 / take them to the nearest hospital.' : 'Please check on them and keep them resting.'} Reply to this message when you have reached them.`);
+  push('nurse', N.telegram_chat_id,
+    `NURSE TASK: ${pName} (${m.latestGlucose ?? '-'} mg/dL, BP ${m.latestBP ?? '-'}). ${why}. Please call the patient. Reply "ack" once you have reached the patient.`);
+  push('doctor', D.telegram_chat_id,
+    `${emergency ? 'EMERGENCY' : 'RED ALERT'}: ${pName}. ${why}. Adherence ${m.adherence7d ?? '-'}%. Open the dashboard for the AI brief.`);
+  return out;
+}
+
+/**
+ * nextEscalations({ openAlerts, patientsById, teamById, now, cfg })
+ * SLA watcher: any open alert older than its tier SLA climbs one tier.
+ * returns [{ fromId, newAlert:{patient_id,level,tier,reason,escalated_from}, notifications[] }]
+ */
+function nextEscalations({ openAlerts = [], patientsById = {}, teamByPatient = {}, now = new Date(), cfg = CARELOOP_CFG }) {
+  const res = [];
+  const nowMs = _t(now);
+  const latestByPatient = {};
+  openAlerts.filter(a => a.status === 'open').forEach(a => {
+    const cur = latestByPatient[a.patient_id];
+    if (!cur || a.tier > cur.tier) latestByPatient[a.patient_id] = a;
+  });
+  Object.values(latestByPatient).forEach(a => {
+    const sla = cfg.sla[a.tier];
+    if (!sla) return; // tier 5 is the top
+    const ageMin = (nowMs - _t(a.created_at)) / 60000;
+    if (ageMin < sla) return;
+    const p = patientsById[a.patient_id] || {};
+    const team = teamByPatient[a.patient_id] || {};
+    const nextTier = a.tier + 1;
+    const n = [];
+    const pName = p.name || 'the patient';
+    const reason = `${a.reason || 'Earlier alert'} - no improvement/response after ${Math.round(ageMin)} min`;
+    if (nextTier === 2 && p.family_chat_id) n.push({ to: 'family', chat_id: String(p.family_chat_id), text: `Heads-up: ${pName}'s readings have not settled (${a.reason}). Could you check on them? ` });
+    if (nextTier === 3 && team.nurse && team.nurse.telegram_chat_id) n.push({ to: 'nurse', chat_id: String(team.nurse.telegram_chat_id), text: `NURSE TASK: ${pName} - ${a.reason}. Family has been alerted with no resolution. Please call the patient. Reply "ack" once you have reached the patient.` });
+    if (nextTier === 4) {
+      if (team.doctor && team.doctor.telegram_chat_id) n.push({ to: 'doctor', chat_id: String(team.doctor.telegram_chat_id), text: `ESCALATION: ${pName} - ${a.reason}. Nurse task not acknowledged in time. Please review.` });
+      if (p.family_chat_id) n.push({ to: 'family', chat_id: String(p.family_chat_id), text: `${pName}'s care team has been alerted. Please keep them resting and reachable.` });
+    }
+    res.push({
+      fromId: a.id,
+      newAlert: { patient_id: a.patient_id, level: nextTier >= 4 ? 'red' : 'amber', tier: nextTier, reason, escalated_from: a.id },
+      notifications: n
+    });
+  });
+  return res;
+}
+
+
+const DEMO = {"team":[{"id":1,"name":"Dr. Ananya Rao","role":"doctor"},{"id":2,"name":"Nurse Kavita Menon","role":"nurse"},{"id":3,"name":"Dr. Vikram Shah","role":"doctor"},{"id":4,"name":"Nurse Rohan D'Souza","role":"nurse"}],"patients":[{"id":1,"name":"Ramesh Iyer","age":58,"gender":"Male","conditions":["Type 2 Diabetes","Hypertension"],"family_name":"Priya Iyer","family_relation":"Daughter","doctor_id":1,"nurse_id":2,"hero":true,"next_followup_days":15,"meds_run_out_days":4,"meds":[{"name":"Metformin","dose":"500 mg","times":["08:00","20:00"]},{"name":"Glimepiride","dose":"1 mg","times":["08:00"]},{"name":"Telmisartan","dose":"40 mg","times":["08:00"]}]},{"id":2,"name":"Meera Nair","age":63,"gender":"Female","conditions":["Type 2 Diabetes"],"family_name":"Arun Nair","family_relation":"Son","doctor_id":1,"nurse_id":2,"hero":false,"next_followup_days":3,"meds_run_out_days":22,"meds":[{"name":"Metformin","dose":"500 mg","times":["08:00","20:00"]},{"name":"Glimepiride","dose":"1 mg","times":["08:00"]}]},{"id":3,"name":"Suresh Patil","age":67,"gender":"Male","conditions":["Hypertension","Type 2 Diabetes"],"family_name":"Kiran Patil","family_relation":"Son","doctor_id":3,"nurse_id":4,"hero":false,"next_followup_days":1,"meds_run_out_days":4,"meds":[{"name":"Metformin","dose":"500 mg","times":["08:00","20:00"]},{"name":"Glimepiride","dose":"1 mg","times":["08:00"]},{"name":"Amlodipine","dose":"40 mg","times":["08:00"]}]},{"id":4,"name":"Kavya Reddy","age":45,"gender":"Female","conditions":["Type 2 Diabetes"],"family_name":"Mahesh Reddy","family_relation":"Husband","doctor_id":1,"nurse_id":2,"hero":false,"next_followup_days":18,"meds_run_out_days":24,"meds":[{"name":"Metformin","dose":"500 mg","times":["08:00","20:00"]}]},{"id":5,"name":"Abdul Rahman","age":71,"gender":"Male","conditions":["Hypertension"],"family_name":"Zainab Rahman","family_relation":"Wife","doctor_id":3,"nurse_id":4,"hero":false,"next_followup_days":3,"meds_run_out_days":25,"meds":[{"name":"Amlodipine","dose":"40 mg","times":["08:00"]}]},{"id":6,"name":"Lakshmi Venkat","age":54,"gender":"Female","conditions":["Hypertension"],"family_name":"Venkat R","family_relation":"Husband","doctor_id":1,"nurse_id":2,"hero":false,"next_followup_days":20,"meds_run_out_days":26,"meds":[{"name":"Amlodipine","dose":"40 mg","times":["08:00"]}]},{"id":7,"name":"Harpreet Singh","age":49,"gender":"Male","conditions":["Type 2 Diabetes"],"family_name":"Simran Kaur","family_relation":"Wife","doctor_id":3,"nurse_id":4,"hero":false,"next_followup_days":21,"meds_run_out_days":27,"meds":[{"name":"Metformin","dose":"500 mg","times":["08:00","20:00"]}]},{"id":8,"name":"Sunita Deshmukh","age":60,"gender":"Female","conditions":["Type 2 Diabetes","Hypertension"],"family_name":"Rahul Deshmukh","family_relation":"Son","doctor_id":1,"nurse_id":2,"hero":false,"next_followup_days":22,"meds_run_out_days":28,"meds":[{"name":"Metformin","dose":"500 mg","times":["08:00","20:00"]},{"name":"Glimepiride","dose":"1 mg","times":["08:00"]},{"name":"Telmisartan","dose":"5 mg","times":["08:00"]}]},{"id":9,"name":"Mohan Das","age":74,"gender":"Male","conditions":["Hypertension","Type 2 Diabetes"],"family_name":"Rina Das","family_relation":"Daughter","doctor_id":3,"nurse_id":4,"hero":false,"next_followup_days":1,"meds_run_out_days":29,"meds":[{"name":"Metformin","dose":"500 mg","times":["08:00","20:00"]},{"name":"Glimepiride","dose":"1 mg","times":["08:00"]},{"name":"Telmisartan","dose":"40 mg","times":["08:00"]}]},{"id":10,"name":"Farah Khan","age":42,"gender":"Female","conditions":["Type 2 Diabetes"],"family_name":"Imran Khan","family_relation":"Husband","doctor_id":1,"nurse_id":2,"hero":false,"next_followup_days":24,"meds_run_out_days":30,"meds":[{"name":"Metformin","dose":"500 mg","times":["08:00","20:00"]}]},{"id":11,"name":"Gopal Krishnan","age":66,"gender":"Male","conditions":["Hypertension"],"family_name":"Meena Krishnan","family_relation":"Wife","doctor_id":3,"nurse_id":4,"hero":false,"next_followup_days":25,"meds_run_out_days":31,"meds":[{"name":"Amlodipine","dose":"5 mg","times":["08:00"]}]},{"id":12,"name":"Anita Joshi","age":57,"gender":"Female","conditions":["Type 2 Diabetes"],"family_name":"Sanjay Joshi","family_relation":"Husband","doctor_id":1,"nurse_id":2,"hero":false,"next_followup_days":26,"meds_run_out_days":32,"meds":[{"name":"Metformin","dose":"500 mg","times":["08:00","20:00"]},{"name":"Glimepiride","dose":"1 mg","times":["08:00"]}]}],"readings":[{"pid":1,"m":43131,"g":118,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":1,"m":43080,"g":null,"c":null,"s":120,"d":77,"p":75,"src":"photo"},{"pid":1,"m":41664,"g":119,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":1,"m":41131,"g":160,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":1,"m":41648,"g":null,"c":null,"s":122,"d":79,"p":71,"src":"voice"},{"pid":1,"m":40208,"g":111,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":1,"m":40203,"g":null,"c":null,"s":120,"d":80,"p":81,"src":"photo"},{"pid":1,"m":38773,"g":116,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":1,"m":38764,"g":null,"c":null,"s":121,"d":77,"p":71,"src":"text"},{"pid":1,"m":37330,"g":112,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":37321,"g":null,"c":null,"s":125,"d":80,"p":70,"src":"voice"},{"pid":1,"m":35903,"g":115,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":35910,"g":null,"c":null,"s":119,"d":83,"p":75,"src":"photo"},{"pid":1,"m":34454,"g":114,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":33922,"g":159,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":34446,"g":null,"c":null,"s":120,"d":76,"p":83,"src":"photo"},{"pid":1,"m":33001,"g":103,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":33019,"g":null,"c":null,"s":115,"d":78,"p":72,"src":"voice"},{"pid":1,"m":31618,"g":124,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":1,"m":31609,"g":null,"c":null,"s":129,"d":79,"p":69,"src":"photo"},{"pid":1,"m":30177,"g":110,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":30164,"g":null,"c":null,"s":123,"d":78,"p":76,"src":"photo"},{"pid":1,"m":28681,"g":106,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":1,"m":28697,"g":null,"c":null,"s":117,"d":79,"p":81,"src":"photo"},{"pid":1,"m":27262,"g":114,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":27268,"g":null,"c":null,"s":127,"d":83,"p":82,"src":"photo"},{"pid":1,"m":25835,"g":116,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":1,"m":25847,"g":null,"c":null,"s":127,"d":76,"p":78,"src":"photo"},{"pid":1,"m":24363,"g":121,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":1,"m":24388,"g":null,"c":null,"s":117,"d":79,"p":67,"src":"voice"},{"pid":1,"m":22973,"g":110,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":1,"m":22959,"g":null,"c":null,"s":121,"d":77,"p":68,"src":"photo"},{"pid":1,"m":21513,"g":110,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":1,"m":21482,"g":null,"c":null,"s":118,"d":81,"p":70,"src":"photo"},{"pid":1,"m":20042,"g":110,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":19546,"g":139,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":1,"m":20048,"g":null,"c":null,"s":126,"d":81,"p":68,"src":"voice"},{"pid":1,"m":18632,"g":120,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":18616,"g":null,"c":null,"s":120,"d":75,"p":82,"src":"photo"},{"pid":1,"m":17171,"g":120,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":1,"m":17161,"g":null,"c":null,"s":127,"d":80,"p":81,"src":"photo"},{"pid":1,"m":15761,"g":123,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":1,"m":15169,"g":146,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":1,"m":15724,"g":null,"c":null,"s":127,"d":82,"p":73,"src":"voice"},{"pid":1,"m":14322,"g":111,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":1,"m":14278,"g":null,"c":null,"s":121,"d":77,"p":70,"src":"photo"},{"pid":1,"m":12887,"g":120,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":1,"m":12868,"g":null,"c":null,"s":122,"d":82,"p":79,"src":"photo"},{"pid":1,"m":11434,"g":111,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":11412,"g":null,"c":null,"s":116,"d":83,"p":79,"src":"photo"},{"pid":1,"m":10011,"g":119,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":9959,"g":null,"c":null,"s":120,"d":82,"p":74,"src":"photo"},{"pid":1,"m":8576,"g":114,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":8540,"g":null,"c":null,"s":115,"d":76,"p":73,"src":"photo"},{"pid":1,"m":7127,"g":115,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":7082,"g":null,"c":null,"s":120,"d":79,"p":73,"src":"text"},{"pid":1,"m":5692,"g":117,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":1,"m":5159,"g":144,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":1,"m":5673,"g":null,"c":null,"s":124,"d":82,"p":76,"src":"text"},{"pid":1,"m":4211,"g":118,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":3671,"g":147,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":4243,"g":null,"c":null,"s":116,"d":80,"p":74,"src":"text"},{"pid":1,"m":2814,"g":116,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":2799,"g":null,"c":null,"s":120,"d":80,"p":80,"src":"photo"},{"pid":1,"m":1352,"g":117,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":1,"m":1346,"g":null,"c":null,"s":120,"d":76,"p":75,"src":"photo"},{"pid":2,"m":43126,"g":110,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":41670,"g":116,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":40221,"g":124,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":38796,"g":111,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":2,"m":37345,"g":125,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":2,"m":35930,"g":121,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":34445,"g":122,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":2,"m":33888,"g":174,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":2,"m":33045,"g":122,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":31569,"g":124,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":2,"m":30147,"g":129,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":2,"m":28721,"g":120,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":27244,"g":118,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":2,"m":26750,"g":165,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":2,"m":25804,"g":137,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":2,"m":25312,"g":172,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":24389,"g":138,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":22949,"g":137,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":2,"m":21529,"g":129,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":20932,"g":165,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":20059,"g":130,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":2,"m":18625,"g":131,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":18083,"g":186,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":17186,"g":144,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":15721,"g":144,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":2,"m":14293,"g":142,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":12871,"g":147,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":2,"m":11405,"g":150,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":2,"m":9984,"g":159,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":9390,"g":198,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":8568,"g":161,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":7124,"g":164,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":5694,"g":172,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":2,"m":5101,"g":206,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":2,"m":4240,"g":173,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":2,"m":3659,"g":197,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":2,"m":2797,"g":168,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":2,"m":1376,"g":168,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":43115,"g":178,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":42581,"g":208,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":3,"m":43119,"g":null,"c":null,"s":145,"d":92,"p":74,"src":"photo"},{"pid":3,"m":41650,"g":175,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":41156,"g":214,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":3,"m":41647,"g":null,"c":null,"s":148,"d":93,"p":83,"src":"photo"},{"pid":3,"m":40257,"g":185,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":39667,"g":204,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":40206,"g":null,"c":null,"s":155,"d":97,"p":75,"src":"voice"},{"pid":3,"m":38787,"g":179,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":3,"m":38763,"g":null,"c":null,"s":151,"d":94,"p":79,"src":"voice"},{"pid":3,"m":37363,"g":173,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":37350,"g":null,"c":null,"s":150,"d":92,"p":81,"src":"text"},{"pid":3,"m":35937,"g":179,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":35891,"g":null,"c":null,"s":155,"d":95,"p":69,"src":"voice"},{"pid":3,"m":34498,"g":173,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":33848,"g":213,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":34454,"g":null,"c":null,"s":150,"d":98,"p":75,"src":"photo"},{"pid":3,"m":33028,"g":184,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":33030,"g":null,"c":null,"s":160,"d":95,"p":71,"src":"photo"},{"pid":3,"m":31562,"g":186,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":31017,"g":224,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":3,"m":31577,"g":null,"c":null,"s":158,"d":97,"p":78,"src":"photo"},{"pid":3,"m":30130,"g":188,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":30166,"g":null,"c":null,"s":158,"d":96,"p":67,"src":"photo"},{"pid":3,"m":28739,"g":184,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":28703,"g":null,"c":null,"s":156,"d":95,"p":77,"src":"voice"},{"pid":3,"m":27293,"g":183,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":27279,"g":null,"c":null,"s":154,"d":101,"p":78,"src":"photo"},{"pid":3,"m":25828,"g":181,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":25807,"g":null,"c":null,"s":159,"d":95,"p":66,"src":"voice"},{"pid":3,"m":24363,"g":191,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":23781,"g":229,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":3,"m":24365,"g":null,"c":null,"s":165,"d":97,"p":81,"src":"text"},{"pid":3,"m":22933,"g":194,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":22385,"g":232,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":22915,"g":null,"c":null,"s":161,"d":96,"p":67,"src":"photo"},{"pid":3,"m":21518,"g":187,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":21487,"g":null,"c":null,"s":156,"d":97,"p":83,"src":"voice"},{"pid":3,"m":20084,"g":191,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":20061,"g":null,"c":null,"s":158,"d":101,"p":67,"src":"voice"},{"pid":3,"m":18623,"g":196,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":18629,"g":null,"c":null,"s":166,"d":104,"p":74,"src":"text"},{"pid":3,"m":17194,"g":183,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":3,"m":17151,"g":null,"c":null,"s":158,"d":97,"p":77,"src":"voice"},{"pid":3,"m":15729,"g":197,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":3,"m":15734,"g":null,"c":null,"s":169,"d":98,"p":79,"src":"photo"},{"pid":3,"m":14314,"g":191,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":14296,"g":null,"c":null,"s":166,"d":100,"p":80,"src":"voice"},{"pid":3,"m":12894,"g":192,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":12351,"g":241,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":12832,"g":null,"c":null,"s":162,"d":102,"p":83,"src":"photo"},{"pid":3,"m":11427,"g":191,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":11392,"g":null,"c":null,"s":168,"d":103,"p":70,"src":"voice"},{"pid":3,"m":10002,"g":190,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":3,"m":9978,"g":null,"c":null,"s":161,"d":103,"p":74,"src":"photo"},{"pid":3,"m":8527,"g":200,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":3,"m":8558,"g":null,"c":null,"s":170,"d":104,"p":71,"src":"voice"},{"pid":3,"m":7110,"g":198,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":7074,"g":null,"c":null,"s":167,"d":103,"p":69,"src":"text"},{"pid":3,"m":5675,"g":198,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":5050,"g":246,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":5633,"g":null,"c":null,"s":163,"d":102,"p":80,"src":"text"},{"pid":3,"m":4249,"g":201,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":3,"m":4202,"g":null,"c":null,"s":174,"d":102,"p":69,"src":"photo"},{"pid":3,"m":2820,"g":200,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":3,"m":2753,"g":null,"c":null,"s":173,"d":104,"p":83,"src":"photo"},{"pid":3,"m":1357,"g":198,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":3,"m":1331,"g":null,"c":null,"s":166,"d":105,"p":79,"src":"photo"},{"pid":4,"m":43110,"g":111,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":4,"m":41650,"g":119,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":41142,"g":164,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":40252,"g":123,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":38800,"g":110,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":38249,"g":159,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":37372,"g":116,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":35900,"g":109,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":34470,"g":117,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":33024,"g":112,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":4,"m":31566,"g":105,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":30163,"g":117,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":28691,"g":123,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":4,"m":27269,"g":120,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":4,"m":25839,"g":119,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":24363,"g":113,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":23803,"g":139,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":4,"m":22965,"g":117,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":22405,"g":159,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":21487,"g":109,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":20942,"g":160,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":20084,"g":123,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":18644,"g":121,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":17181,"g":108,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":16603,"g":155,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":15751,"g":106,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":15148,"g":141,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":4,"m":14280,"g":118,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":4,"m":12869,"g":108,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":12259,"g":149,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":4,"m":11427,"g":109,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":4,"m":10858,"g":145,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":4,"m":10019,"g":113,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":8550,"g":109,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":7128,"g":123,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":5678,"g":121,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":4210,"g":112,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":3712,"g":155,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":4,"m":2778,"g":119,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":4,"m":1341,"g":110,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":5,"m":43083,"g":null,"c":null,"s":137,"d":89,"p":69,"src":"photo"},{"pid":5,"m":41660,"g":null,"c":null,"s":131,"d":84,"p":69,"src":"photo"},{"pid":5,"m":40216,"g":null,"c":null,"s":127,"d":84,"p":73,"src":"photo"},{"pid":5,"m":38763,"g":null,"c":null,"s":128,"d":88,"p":69,"src":"photo"},{"pid":5,"m":37330,"g":null,"c":null,"s":130,"d":83,"p":72,"src":"text"},{"pid":5,"m":35916,"g":null,"c":null,"s":127,"d":84,"p":76,"src":"voice"},{"pid":5,"m":34488,"g":null,"c":null,"s":135,"d":84,"p":83,"src":"photo"},{"pid":5,"m":32993,"g":null,"c":null,"s":128,"d":87,"p":77,"src":"photo"},{"pid":5,"m":31556,"g":null,"c":null,"s":134,"d":86,"p":71,"src":"text"},{"pid":5,"m":30162,"g":null,"c":null,"s":127,"d":83,"p":82,"src":"photo"},{"pid":5,"m":28688,"g":null,"c":null,"s":137,"d":83,"p":81,"src":"text"},{"pid":5,"m":27239,"g":null,"c":null,"s":134,"d":83,"p":77,"src":"photo"},{"pid":5,"m":25794,"g":null,"c":null,"s":132,"d":86,"p":69,"src":"voice"},{"pid":5,"m":24388,"g":null,"c":null,"s":129,"d":88,"p":80,"src":"voice"},{"pid":5,"m":22932,"g":null,"c":null,"s":136,"d":89,"p":67,"src":"text"},{"pid":5,"m":21504,"g":null,"c":null,"s":138,"d":84,"p":79,"src":"photo"},{"pid":5,"m":20072,"g":null,"c":null,"s":136,"d":87,"p":81,"src":"photo"},{"pid":5,"m":18640,"g":null,"c":null,"s":131,"d":84,"p":78,"src":"text"},{"pid":5,"m":17178,"g":null,"c":null,"s":136,"d":83,"p":83,"src":"text"},{"pid":5,"m":15758,"g":null,"c":null,"s":134,"d":87,"p":76,"src":"photo"},{"pid":5,"m":14300,"g":null,"c":null,"s":127,"d":90,"p":68,"src":"text"},{"pid":5,"m":12843,"g":null,"c":null,"s":136,"d":86,"p":72,"src":"voice"},{"pid":5,"m":11415,"g":null,"c":null,"s":129,"d":87,"p":80,"src":"photo"},{"pid":5,"m":9960,"g":null,"c":null,"s":128,"d":83,"p":83,"src":"text"},{"pid":5,"m":8548,"g":null,"c":null,"s":128,"d":84,"p":78,"src":"voice"},{"pid":5,"m":7071,"g":null,"c":null,"s":129,"d":90,"p":74,"src":"voice"},{"pid":5,"m":5637,"g":null,"c":null,"s":133,"d":90,"p":76,"src":"photo"},{"pid":6,"m":43084,"g":null,"c":null,"s":152,"d":99,"p":80,"src":"text"},{"pid":6,"m":41667,"g":null,"c":null,"s":148,"d":96,"p":82,"src":"text"},{"pid":6,"m":40204,"g":null,"c":null,"s":147,"d":99,"p":68,"src":"text"},{"pid":6,"m":38772,"g":null,"c":null,"s":152,"d":100,"p":67,"src":"voice"},{"pid":6,"m":37316,"g":null,"c":null,"s":148,"d":98,"p":74,"src":"photo"},{"pid":6,"m":35929,"g":null,"c":null,"s":146,"d":96,"p":73,"src":"text"},{"pid":6,"m":34454,"g":null,"c":null,"s":154,"d":92,"p":69,"src":"photo"},{"pid":6,"m":32992,"g":null,"c":null,"s":149,"d":96,"p":81,"src":"photo"},{"pid":6,"m":31598,"g":null,"c":null,"s":146,"d":91,"p":74,"src":"photo"},{"pid":6,"m":30155,"g":null,"c":null,"s":147,"d":94,"p":71,"src":"voice"},{"pid":6,"m":28712,"g":null,"c":null,"s":144,"d":91,"p":83,"src":"photo"},{"pid":6,"m":27279,"g":null,"c":null,"s":140,"d":90,"p":71,"src":"photo"},{"pid":6,"m":25848,"g":null,"c":null,"s":139,"d":92,"p":75,"src":"voice"},{"pid":6,"m":24384,"g":null,"c":null,"s":147,"d":95,"p":77,"src":"text"},{"pid":6,"m":22969,"g":null,"c":null,"s":142,"d":90,"p":70,"src":"voice"},{"pid":6,"m":21504,"g":null,"c":null,"s":137,"d":94,"p":71,"src":"text"},{"pid":6,"m":20087,"g":null,"c":null,"s":143,"d":93,"p":70,"src":"photo"},{"pid":6,"m":18596,"g":null,"c":null,"s":142,"d":92,"p":75,"src":"photo"},{"pid":6,"m":17181,"g":null,"c":null,"s":140,"d":90,"p":75,"src":"voice"},{"pid":6,"m":15716,"g":null,"c":null,"s":134,"d":92,"p":74,"src":"photo"},{"pid":6,"m":14317,"g":null,"c":null,"s":135,"d":91,"p":76,"src":"photo"},{"pid":6,"m":12838,"g":null,"c":null,"s":129,"d":85,"p":80,"src":"photo"},{"pid":6,"m":11404,"g":null,"c":null,"s":133,"d":92,"p":67,"src":"text"},{"pid":6,"m":9980,"g":null,"c":null,"s":138,"d":85,"p":70,"src":"photo"},{"pid":6,"m":8519,"g":null,"c":null,"s":130,"d":85,"p":74,"src":"photo"},{"pid":6,"m":7080,"g":null,"c":null,"s":132,"d":89,"p":67,"src":"text"},{"pid":6,"m":5667,"g":null,"c":null,"s":130,"d":85,"p":81,"src":"text"},{"pid":6,"m":4209,"g":null,"c":null,"s":123,"d":87,"p":74,"src":"photo"},{"pid":6,"m":2794,"g":null,"c":null,"s":131,"d":86,"p":71,"src":"photo"},{"pid":6,"m":1344,"g":null,"c":null,"s":126,"d":87,"p":77,"src":"voice"},{"pid":7,"m":43104,"g":113,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":7,"m":41667,"g":112,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":40220,"g":110,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":39698,"g":142,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":38794,"g":118,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":38247,"g":164,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":37330,"g":117,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":35927,"g":120,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":35300,"g":157,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":7,"m":34458,"g":109,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":33896,"g":149,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":33059,"g":113,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":31576,"g":106,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":30131,"g":107,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":29617,"g":142,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":28683,"g":126,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":28179,"g":145,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":27296,"g":112,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":25824,"g":119,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":24389,"g":119,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":23773,"g":143,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":22945,"g":113,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":21498,"g":116,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":20965,"g":154,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":20046,"g":112,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":19441,"g":158,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":18609,"g":108,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":17189,"g":112,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":15735,"g":119,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":14317,"g":104,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":7,"m":13716,"g":138,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":12893,"g":116,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":7,"m":11457,"g":113,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":9978,"g":105,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":8568,"g":121,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":7,"m":7133,"g":115,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":5689,"g":118,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":4229,"g":112,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":7,"m":3715,"g":164,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":2798,"g":117,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":7,"m":2191,"g":163,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":7,"m":1329,"g":115,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":7,"m":826,"g":150,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":43135,"g":121,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":43118,"g":null,"c":null,"s":135,"d":89,"p":82,"src":"photo"},{"pid":8,"m":41699,"g":135,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":41055,"g":169,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":41676,"g":null,"c":null,"s":134,"d":88,"p":72,"src":"photo"},{"pid":8,"m":40248,"g":122,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":40221,"g":null,"c":null,"s":140,"d":89,"p":81,"src":"text"},{"pid":8,"m":38792,"g":132,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":38233,"g":172,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":38791,"g":null,"c":null,"s":135,"d":87,"p":72,"src":"text"},{"pid":8,"m":37339,"g":134,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":36758,"g":188,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":37327,"g":null,"c":null,"s":133,"d":84,"p":79,"src":"photo"},{"pid":8,"m":35940,"g":129,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":35389,"g":181,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":35926,"g":null,"c":null,"s":130,"d":84,"p":68,"src":"voice"},{"pid":8,"m":34498,"g":121,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":33855,"g":181,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":34454,"g":null,"c":null,"s":131,"d":89,"p":82,"src":"photo"},{"pid":8,"m":33050,"g":122,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":32462,"g":179,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":33001,"g":null,"c":null,"s":134,"d":84,"p":84,"src":"photo"},{"pid":8,"m":31596,"g":131,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":31017,"g":183,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":31574,"g":null,"c":null,"s":136,"d":82,"p":79,"src":"text"},{"pid":8,"m":30170,"g":129,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":29553,"g":178,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":30139,"g":null,"c":null,"s":133,"d":85,"p":83,"src":"photo"},{"pid":8,"m":28693,"g":134,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":28180,"g":177,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":28682,"g":null,"c":null,"s":133,"d":85,"p":74,"src":"photo"},{"pid":8,"m":27277,"g":135,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":26667,"g":181,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":27287,"g":null,"c":null,"s":142,"d":87,"p":82,"src":"photo"},{"pid":8,"m":25807,"g":129,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":25243,"g":179,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":25805,"g":null,"c":null,"s":131,"d":89,"p":70,"src":"text"},{"pid":8,"m":24363,"g":129,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":23788,"g":175,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":24364,"g":null,"c":null,"s":139,"d":88,"p":70,"src":"photo"},{"pid":8,"m":22971,"g":131,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":22944,"g":null,"c":null,"s":137,"d":87,"p":81,"src":"photo"},{"pid":8,"m":21480,"g":129,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":20973,"g":172,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":21477,"g":null,"c":null,"s":133,"d":83,"p":70,"src":"photo"},{"pid":8,"m":20073,"g":126,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":19546,"g":184,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":20059,"g":null,"c":null,"s":140,"d":87,"p":80,"src":"photo"},{"pid":8,"m":18641,"g":126,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":18009,"g":188,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":18643,"g":null,"c":null,"s":132,"d":87,"p":81,"src":"photo"},{"pid":8,"m":17205,"g":130,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":16642,"g":189,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":17190,"g":null,"c":null,"s":138,"d":87,"p":75,"src":"voice"},{"pid":8,"m":15746,"g":136,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":15198,"g":177,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":15720,"g":null,"c":null,"s":141,"d":89,"p":79,"src":"voice"},{"pid":8,"m":14333,"g":125,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":13714,"g":181,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":14302,"g":null,"c":null,"s":138,"d":89,"p":77,"src":"photo"},{"pid":8,"m":12885,"g":129,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":12309,"g":176,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":12840,"g":null,"c":null,"s":140,"d":84,"p":82,"src":"voice"},{"pid":8,"m":11405,"g":122,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":10905,"g":178,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":11406,"g":null,"c":null,"s":133,"d":85,"p":73,"src":"photo"},{"pid":8,"m":9969,"g":134,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":9433,"g":179,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":9972,"g":null,"c":null,"s":136,"d":83,"p":78,"src":"photo"},{"pid":8,"m":8554,"g":128,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":7954,"g":177,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":8530,"g":null,"c":null,"s":141,"d":86,"p":83,"src":"photo"},{"pid":8,"m":7096,"g":133,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":6495,"g":187,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":7117,"g":null,"c":null,"s":136,"d":85,"p":74,"src":"photo"},{"pid":8,"m":5654,"g":129,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":5657,"g":null,"c":null,"s":140,"d":86,"p":78,"src":"photo"},{"pid":8,"m":4203,"g":132,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":3678,"g":174,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":8,"m":4239,"g":null,"c":null,"s":136,"d":89,"p":73,"src":"text"},{"pid":8,"m":2779,"g":135,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":2195,"g":190,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":8,"m":2753,"g":null,"c":null,"s":138,"d":89,"p":77,"src":"voice"},{"pid":8,"m":1331,"g":124,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":796,"g":176,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":8,"m":1339,"g":null,"c":null,"s":139,"d":89,"p":71,"src":"photo"},{"pid":9,"m":43111,"g":148,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":43105,"g":null,"c":null,"s":145,"d":92,"p":83,"src":"photo"},{"pid":9,"m":41698,"g":147,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":41660,"g":null,"c":null,"s":140,"d":86,"p":83,"src":"photo"},{"pid":9,"m":40216,"g":145,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":40242,"g":null,"c":null,"s":136,"d":89,"p":78,"src":"voice"},{"pid":9,"m":38795,"g":152,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":38180,"g":183,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":38778,"g":null,"c":null,"s":140,"d":89,"p":80,"src":"photo"},{"pid":9,"m":37359,"g":155,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":36819,"g":180,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":9,"m":37315,"g":null,"c":null,"s":140,"d":89,"p":71,"src":"photo"},{"pid":9,"m":35911,"g":148,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":35872,"g":null,"c":null,"s":145,"d":90,"p":73,"src":"voice"},{"pid":9,"m":34478,"g":157,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":33921,"g":199,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":34470,"g":null,"c":null,"s":137,"d":88,"p":72,"src":"photo"},{"pid":9,"m":33029,"g":148,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":32489,"g":191,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":33048,"g":null,"c":null,"s":147,"d":88,"p":77,"src":"text"},{"pid":9,"m":31564,"g":145,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":9,"m":31560,"g":null,"c":null,"s":141,"d":90,"p":77,"src":"text"},{"pid":9,"m":30147,"g":159,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":9,"m":30124,"g":null,"c":null,"s":142,"d":90,"p":83,"src":"photo"},{"pid":9,"m":28727,"g":153,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":28702,"g":null,"c":null,"s":141,"d":88,"p":67,"src":"voice"},{"pid":9,"m":27242,"g":149,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":26746,"g":191,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":27253,"g":null,"c":null,"s":146,"d":92,"p":83,"src":"voice"},{"pid":9,"m":25823,"g":161,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":25824,"g":null,"c":null,"s":143,"d":92,"p":68,"src":"photo"},{"pid":9,"m":24400,"g":156,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":24383,"g":null,"c":null,"s":146,"d":92,"p":78,"src":"text"},{"pid":9,"m":22943,"g":158,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":22962,"g":null,"c":null,"s":147,"d":94,"p":72,"src":"photo"},{"pid":9,"m":21539,"g":148,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":9,"m":20977,"g":197,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":21502,"g":null,"c":null,"s":152,"d":95,"p":72,"src":"text"},{"pid":9,"m":20052,"g":147,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":20058,"g":null,"c":null,"s":143,"d":91,"p":72,"src":"photo"},{"pid":9,"m":18639,"g":157,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":18647,"g":null,"c":null,"s":145,"d":90,"p":74,"src":"photo"},{"pid":9,"m":17178,"g":162,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":17195,"g":null,"c":null,"s":147,"d":96,"p":76,"src":"photo"},{"pid":9,"m":15737,"g":164,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":15165,"g":194,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":15713,"g":null,"c":null,"s":148,"d":92,"p":76,"src":"text"},{"pid":9,"m":14324,"g":149,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":14282,"g":null,"c":null,"s":152,"d":89,"p":76,"src":"photo"},{"pid":9,"m":12860,"g":149,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":9,"m":12856,"g":null,"c":null,"s":143,"d":95,"p":79,"src":"photo"},{"pid":9,"m":11420,"g":168,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":10809,"g":188,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":11441,"g":null,"c":null,"s":146,"d":90,"p":83,"src":"voice"},{"pid":9,"m":9989,"g":154,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":9992,"g":null,"c":null,"s":145,"d":95,"p":71,"src":"voice"},{"pid":9,"m":8522,"g":161,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":8525,"g":null,"c":null,"s":145,"d":90,"p":69,"src":"photo"},{"pid":9,"m":7118,"g":152,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":7118,"g":null,"c":null,"s":150,"d":90,"p":73,"src":"text"},{"pid":9,"m":5648,"g":151,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":5656,"g":null,"c":null,"s":150,"d":95,"p":75,"src":"photo"},{"pid":9,"m":4259,"g":167,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":3711,"g":191,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":4232,"g":null,"c":null,"s":152,"d":90,"p":79,"src":"text"},{"pid":9,"m":2775,"g":157,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":9,"m":2190,"g":210,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":9,"m":2798,"g":null,"c":null,"s":149,"d":92,"p":74,"src":"voice"},{"pid":9,"m":1330,"g":163,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":9,"m":830,"g":193,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":9,"m":1337,"g":null,"c":null,"s":154,"d":96,"p":69,"src":"photo"},{"pid":10,"m":43123,"g":119,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":41653,"g":122,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":10,"m":40223,"g":107,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":38767,"g":115,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":37334,"g":109,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":35908,"g":114,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":34490,"g":105,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":10,"m":33939,"g":153,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":10,"m":33036,"g":112,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":32485,"g":139,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":10,"m":31592,"g":118,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":10,"m":30175,"g":108,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":29585,"g":154,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":28704,"g":119,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":27290,"g":113,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":25804,"g":111,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":24392,"g":108,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":10,"m":23804,"g":151,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":22935,"g":122,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":10,"m":22400,"g":156,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":21501,"g":115,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":20904,"g":141,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":10,"m":20096,"g":107,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":10,"m":19559,"g":148,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":10,"m":18624,"g":102,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":10,"m":17207,"g":101,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":15755,"g":115,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":14336,"g":118,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":10,"m":12855,"g":126,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":11448,"g":115,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":10817,"g":169,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":10,"m":10020,"g":113,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":10,"m":9404,"g":154,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":8534,"g":124,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":7924,"g":166,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":7092,"g":121,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":10,"m":5672,"g":112,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":4247,"g":107,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":2772,"g":106,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":1340,"g":105,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":10,"m":769,"g":152,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":11,"m":43086,"g":null,"c":null,"s":129,"d":83,"p":73,"src":"photo"},{"pid":11,"m":41675,"g":null,"c":null,"s":119,"d":77,"p":81,"src":"photo"},{"pid":11,"m":40234,"g":null,"c":null,"s":125,"d":81,"p":74,"src":"photo"},{"pid":11,"m":38760,"g":null,"c":null,"s":123,"d":79,"p":69,"src":"photo"},{"pid":11,"m":37324,"g":null,"c":null,"s":118,"d":79,"p":79,"src":"photo"},{"pid":11,"m":35898,"g":null,"c":null,"s":124,"d":79,"p":68,"src":"photo"},{"pid":11,"m":34469,"g":null,"c":null,"s":116,"d":78,"p":79,"src":"photo"},{"pid":11,"m":33047,"g":null,"c":null,"s":123,"d":80,"p":83,"src":"photo"},{"pid":11,"m":31599,"g":null,"c":null,"s":119,"d":78,"p":77,"src":"photo"},{"pid":11,"m":30113,"g":null,"c":null,"s":121,"d":82,"p":72,"src":"voice"},{"pid":11,"m":28683,"g":null,"c":null,"s":125,"d":75,"p":74,"src":"text"},{"pid":11,"m":27241,"g":null,"c":null,"s":120,"d":83,"p":75,"src":"photo"},{"pid":11,"m":25829,"g":null,"c":null,"s":131,"d":77,"p":83,"src":"voice"},{"pid":11,"m":24354,"g":null,"c":null,"s":116,"d":76,"p":83,"src":"text"},{"pid":11,"m":22924,"g":null,"c":null,"s":118,"d":81,"p":82,"src":"text"},{"pid":11,"m":21481,"g":null,"c":null,"s":120,"d":81,"p":69,"src":"photo"},{"pid":11,"m":20058,"g":null,"c":null,"s":121,"d":82,"p":73,"src":"photo"},{"pid":11,"m":18635,"g":null,"c":null,"s":130,"d":77,"p":68,"src":"photo"},{"pid":11,"m":17185,"g":null,"c":null,"s":118,"d":77,"p":71,"src":"photo"},{"pid":11,"m":15716,"g":null,"c":null,"s":118,"d":81,"p":78,"src":"voice"},{"pid":11,"m":14283,"g":null,"c":null,"s":116,"d":77,"p":80,"src":"photo"},{"pid":11,"m":12855,"g":null,"c":null,"s":119,"d":79,"p":70,"src":"voice"},{"pid":11,"m":11431,"g":null,"c":null,"s":120,"d":79,"p":69,"src":"photo"},{"pid":11,"m":9990,"g":null,"c":null,"s":126,"d":80,"p":73,"src":"voice"},{"pid":11,"m":8512,"g":null,"c":null,"s":118,"d":82,"p":67,"src":"voice"},{"pid":11,"m":7077,"g":null,"c":null,"s":127,"d":81,"p":78,"src":"photo"},{"pid":11,"m":5634,"g":null,"c":null,"s":124,"d":83,"p":68,"src":"voice"},{"pid":11,"m":4223,"g":null,"c":null,"s":123,"d":82,"p":72,"src":"photo"},{"pid":11,"m":2758,"g":null,"c":null,"s":122,"d":77,"p":77,"src":"text"},{"pid":11,"m":1314,"g":null,"c":null,"s":121,"d":79,"p":83,"src":"voice"},{"pid":12,"m":43093,"g":168,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":41650,"g":171,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":41060,"g":205,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":12,"m":40249,"g":177,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":38780,"g":177,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":38259,"g":208,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":37343,"g":175,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":36817,"g":222,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":35914,"g":163,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":34486,"g":156,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":33059,"g":171,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":32433,"g":207,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":31616,"g":169,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":30156,"g":159,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":28689,"g":151,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":27256,"g":152,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":26648,"g":185,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":25817,"g":154,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":25319,"g":205,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":24417,"g":144,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":12,"m":22975,"g":142,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":22371,"g":176,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":21529,"g":154,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":20948,"g":187,"c":"post_meal","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":20072,"g":155,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":19547,"g":189,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":12,"m":18608,"g":150,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":12,"m":18111,"g":185,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":17199,"g":150,"c":"fasting","s":null,"d":null,"p":null,"src":"text"},{"pid":12,"m":15776,"g":146,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":14340,"g":145,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":12857,"g":132,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":12278,"g":177,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":12,"m":11423,"g":143,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":10881,"g":163,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":10016,"g":137,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":9453,"g":163,"c":"post_meal","s":null,"d":null,"p":null,"src":"text"},{"pid":12,"m":8528,"g":129,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":7098,"g":131,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":5641,"g":134,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":4251,"g":133,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":3610,"g":165,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":2797,"g":118,"c":"fasting","s":null,"d":null,"p":null,"src":"voice"},{"pid":12,"m":1370,"g":130,"c":"fasting","s":null,"d":null,"p":null,"src":"photo"},{"pid":12,"m":786,"g":161,"c":"post_meal","s":null,"d":null,"p":null,"src":"photo"}],"doses":[{"pid":1,"m":43731,"st":"t"},{"pid":1,"m":43011,"st":"m"},{"pid":1,"m":43731,"st":"t"},{"pid":1,"m":43731,"st":"t"},{"pid":1,"m":42291,"st":"t"},{"pid":1,"m":41571,"st":"t"},{"pid":1,"m":42291,"st":"t"},{"pid":1,"m":42291,"st":"t"},{"pid":1,"m":40851,"st":"t"},{"pid":1,"m":40131,"st":"t"},{"pid":1,"m":40851,"st":"t"},{"pid":1,"m":40851,"st":"t"},{"pid":1,"m":39411,"st":"t"},{"pid":1,"m":38691,"st":"t"},{"pid":1,"m":39411,"st":"t"},{"pid":1,"m":39411,"st":"t"},{"pid":1,"m":37971,"st":"t"},{"pid":1,"m":37251,"st":"t"},{"pid":1,"m":37971,"st":"t"},{"pid":1,"m":37971,"st":"t"},{"pid":1,"m":36531,"st":"t"},{"pid":1,"m":35811,"st":"t"},{"pid":1,"m":36531,"st":"t"},{"pid":1,"m":36531,"st":"t"},{"pid":1,"m":35091,"st":"t"},{"pid":1,"m":34371,"st":"t"},{"pid":1,"m":35091,"st":"t"},{"pid":1,"m":35091,"st":"t"},{"pid":1,"m":33651,"st":"t"},{"pid":1,"m":32931,"st":"t"},{"pid":1,"m":33651,"st":"t"},{"pid":1,"m":33651,"st":"t"},{"pid":1,"m":32211,"st":"t"},{"pid":1,"m":31491,"st":"t"},{"pid":1,"m":32211,"st":"t"},{"pid":1,"m":32211,"st":"t"},{"pid":1,"m":30771,"st":"t"},{"pid":1,"m":30051,"st":"t"},{"pid":1,"m":30771,"st":"t"},{"pid":1,"m":30771,"st":"t"},{"pid":1,"m":29331,"st":"t"},{"pid":1,"m":28611,"st":"t"},{"pid":1,"m":29331,"st":"t"},{"pid":1,"m":29331,"st":"t"},{"pid":1,"m":27891,"st":"t"},{"pid":1,"m":27171,"st":"t"},{"pid":1,"m":27891,"st":"t"},{"pid":1,"m":27891,"st":"t"},{"pid":1,"m":26451,"st":"t"},{"pid":1,"m":25731,"st":"t"},{"pid":1,"m":26451,"st":"t"},{"pid":1,"m":26451,"st":"t"},{"pid":1,"m":25011,"st":"t"},{"pid":1,"m":24291,"st":"t"},{"pid":1,"m":25011,"st":"t"},{"pid":1,"m":25011,"st":"t"},{"pid":1,"m":23571,"st":"t"},{"pid":1,"m":22851,"st":"t"},{"pid":1,"m":23571,"st":"t"},{"pid":1,"m":23571,"st":"t"},{"pid":1,"m":22131,"st":"t"},{"pid":1,"m":21411,"st":"t"},{"pid":1,"m":22131,"st":"t"},{"pid":1,"m":22131,"st":"t"},{"pid":1,"m":20691,"st":"t"},{"pid":1,"m":19971,"st":"t"},{"pid":1,"m":20691,"st":"t"},{"pid":1,"m":20691,"st":"t"},{"pid":1,"m":19251,"st":"t"},{"pid":1,"m":18531,"st":"t"},{"pid":1,"m":19251,"st":"t"},{"pid":1,"m":19251,"st":"m"},{"pid":1,"m":17811,"st":"t"},{"pid":1,"m":17091,"st":"t"},{"pid":1,"m":17811,"st":"t"},{"pid":1,"m":17811,"st":"t"},{"pid":1,"m":16371,"st":"t"},{"pid":1,"m":15651,"st":"t"},{"pid":1,"m":16371,"st":"t"},{"pid":1,"m":16371,"st":"t"},{"pid":1,"m":14931,"st":"t"},{"pid":1,"m":14211,"st":"t"},{"pid":1,"m":14931,"st":"t"},{"pid":1,"m":14931,"st":"t"},{"pid":1,"m":13491,"st":"t"},{"pid":1,"m":12771,"st":"t"},{"pid":1,"m":13491,"st":"t"},{"pid":1,"m":13491,"st":"m"},{"pid":1,"m":12051,"st":"t"},{"pid":1,"m":11331,"st":"t"},{"pid":1,"m":12051,"st":"t"},{"pid":1,"m":12051,"st":"t"},{"pid":1,"m":10611,"st":"t"},{"pid":1,"m":9891,"st":"t"},{"pid":1,"m":10611,"st":"t"},{"pid":1,"m":10611,"st":"t"},{"pid":1,"m":9171,"st":"t"},{"pid":1,"m":8451,"st":"t"},{"pid":1,"m":9171,"st":"t"},{"pid":1,"m":9171,"st":"t"},{"pid":1,"m":7731,"st":"t"},{"pid":1,"m":7011,"st":"t"},{"pid":1,"m":7731,"st":"t"},{"pid":1,"m":7731,"st":"t"},{"pid":1,"m":6291,"st":"t"},{"pid":1,"m":5571,"st":"t"},{"pid":1,"m":6291,"st":"t"},{"pid":1,"m":6291,"st":"t"},{"pid":1,"m":4851,"st":"t"},{"pid":1,"m":4131,"st":"t"},{"pid":1,"m":4851,"st":"t"},{"pid":1,"m":4851,"st":"t"},{"pid":1,"m":3411,"st":"t"},{"pid":1,"m":2691,"st":"t"},{"pid":1,"m":3411,"st":"t"},{"pid":1,"m":3411,"st":"t"},{"pid":1,"m":1971,"st":"m"},{"pid":1,"m":1251,"st":"t"},{"pid":1,"m":1971,"st":"t"},{"pid":1,"m":1971,"st":"t"},{"pid":1,"m":531,"st":"t"},{"pid":1,"m":531,"st":"t"},{"pid":1,"m":531,"st":"t"},{"pid":2,"m":43731,"st":"t"},{"pid":2,"m":43011,"st":"t"},{"pid":2,"m":43731,"st":"t"},{"pid":2,"m":42291,"st":"t"},{"pid":2,"m":41571,"st":"t"},{"pid":2,"m":42291,"st":"t"},{"pid":2,"m":40851,"st":"t"},{"pid":2,"m":40131,"st":"t"},{"pid":2,"m":40851,"st":"t"},{"pid":2,"m":39411,"st":"t"},{"pid":2,"m":38691,"st":"t"},{"pid":2,"m":39411,"st":"t"},{"pid":2,"m":37971,"st":"m"},{"pid":2,"m":37251,"st":"t"},{"pid":2,"m":37971,"st":"t"},{"pid":2,"m":36531,"st":"t"},{"pid":2,"m":35811,"st":"t"},{"pid":2,"m":36531,"st":"t"},{"pid":2,"m":35091,"st":"m"},{"pid":2,"m":34371,"st":"t"},{"pid":2,"m":35091,"st":"t"},{"pid":2,"m":33651,"st":"t"},{"pid":2,"m":32931,"st":"m"},{"pid":2,"m":33651,"st":"t"},{"pid":2,"m":32211,"st":"t"},{"pid":2,"m":31491,"st":"t"},{"pid":2,"m":32211,"st":"t"},{"pid":2,"m":30771,"st":"t"},{"pid":2,"m":30051,"st":"t"},{"pid":2,"m":30771,"st":"t"},{"pid":2,"m":29331,"st":"t"},{"pid":2,"m":28611,"st":"t"},{"pid":2,"m":29331,"st":"m"},{"pid":2,"m":27891,"st":"t"},{"pid":2,"m":27171,"st":"m"},{"pid":2,"m":27891,"st":"t"},{"pid":2,"m":26451,"st":"m"},{"pid":2,"m":25731,"st":"t"},{"pid":2,"m":26451,"st":"t"},{"pid":2,"m":25011,"st":"t"},{"pid":2,"m":24291,"st":"t"},{"pid":2,"m":25011,"st":"t"},{"pid":2,"m":23571,"st":"t"},{"pid":2,"m":22851,"st":"t"},{"pid":2,"m":23571,"st":"t"},{"pid":2,"m":22131,"st":"m"},{"pid":2,"m":21411,"st":"t"},{"pid":2,"m":22131,"st":"t"},{"pid":2,"m":20691,"st":"t"},{"pid":2,"m":19971,"st":"t"},{"pid":2,"m":20691,"st":"t"},{"pid":2,"m":19251,"st":"t"},{"pid":2,"m":18531,"st":"t"},{"pid":2,"m":19251,"st":"t"},{"pid":2,"m":17811,"st":"m"},{"pid":2,"m":17091,"st":"t"},{"pid":2,"m":17811,"st":"m"},{"pid":2,"m":16371,"st":"t"},{"pid":2,"m":15651,"st":"t"},{"pid":2,"m":16371,"st":"t"},{"pid":2,"m":14931,"st":"t"},{"pid":2,"m":14211,"st":"t"},{"pid":2,"m":14931,"st":"t"},{"pid":2,"m":13491,"st":"t"},{"pid":2,"m":12771,"st":"t"},{"pid":2,"m":13491,"st":"m"},{"pid":2,"m":12051,"st":"t"},{"pid":2,"m":11331,"st":"t"},{"pid":2,"m":12051,"st":"t"},{"pid":2,"m":10611,"st":"t"},{"pid":2,"m":9891,"st":"t"},{"pid":2,"m":10611,"st":"t"},{"pid":2,"m":9171,"st":"t"},{"pid":2,"m":8451,"st":"t"},{"pid":2,"m":9171,"st":"t"},{"pid":2,"m":7731,"st":"t"},{"pid":2,"m":7011,"st":"m"},{"pid":2,"m":7731,"st":"t"},{"pid":2,"m":6291,"st":"m"},{"pid":2,"m":5571,"st":"t"},{"pid":2,"m":6291,"st":"t"},{"pid":2,"m":4851,"st":"t"},{"pid":2,"m":4131,"st":"t"},{"pid":2,"m":4851,"st":"t"},{"pid":2,"m":3411,"st":"t"},{"pid":2,"m":2691,"st":"t"},{"pid":2,"m":3411,"st":"t"},{"pid":2,"m":1971,"st":"t"},{"pid":2,"m":1251,"st":"m"},{"pid":2,"m":1971,"st":"t"},{"pid":2,"m":531,"st":"t"},{"pid":2,"m":531,"st":"m"},{"pid":3,"m":43731,"st":"m"},{"pid":3,"m":43011,"st":"t"},{"pid":3,"m":43731,"st":"t"},{"pid":3,"m":43731,"st":"t"},{"pid":3,"m":42291,"st":"t"},{"pid":3,"m":41571,"st":"m"},{"pid":3,"m":42291,"st":"t"},{"pid":3,"m":42291,"st":"t"},{"pid":3,"m":40851,"st":"t"},{"pid":3,"m":40131,"st":"m"},{"pid":3,"m":40851,"st":"m"},{"pid":3,"m":40851,"st":"t"},{"pid":3,"m":39411,"st":"m"},{"pid":3,"m":38691,"st":"t"},{"pid":3,"m":39411,"st":"t"},{"pid":3,"m":39411,"st":"m"},{"pid":3,"m":37971,"st":"m"},{"pid":3,"m":37251,"st":"t"},{"pid":3,"m":37971,"st":"m"},{"pid":3,"m":37971,"st":"m"},{"pid":3,"m":36531,"st":"t"},{"pid":3,"m":35811,"st":"m"},{"pid":3,"m":36531,"st":"m"},{"pid":3,"m":36531,"st":"t"},{"pid":3,"m":35091,"st":"t"},{"pid":3,"m":34371,"st":"t"},{"pid":3,"m":35091,"st":"t"},{"pid":3,"m":35091,"st":"t"},{"pid":3,"m":33651,"st":"m"},{"pid":3,"m":32931,"st":"t"},{"pid":3,"m":33651,"st":"m"},{"pid":3,"m":33651,"st":"m"},{"pid":3,"m":32211,"st":"m"},{"pid":3,"m":31491,"st":"t"},{"pid":3,"m":32211,"st":"m"},{"pid":3,"m":32211,"st":"m"},{"pid":3,"m":30771,"st":"t"},{"pid":3,"m":30051,"st":"t"},{"pid":3,"m":30771,"st":"m"},{"pid":3,"m":30771,"st":"t"},{"pid":3,"m":29331,"st":"t"},{"pid":3,"m":28611,"st":"t"},{"pid":3,"m":29331,"st":"m"},{"pid":3,"m":29331,"st":"t"},{"pid":3,"m":27891,"st":"t"},{"pid":3,"m":27171,"st":"t"},{"pid":3,"m":27891,"st":"t"},{"pid":3,"m":27891,"st":"m"},{"pid":3,"m":26451,"st":"t"},{"pid":3,"m":25731,"st":"m"},{"pid":3,"m":26451,"st":"m"},{"pid":3,"m":26451,"st":"t"},{"pid":3,"m":25011,"st":"m"},{"pid":3,"m":24291,"st":"t"},{"pid":3,"m":25011,"st":"t"},{"pid":3,"m":25011,"st":"m"},{"pid":3,"m":23571,"st":"t"},{"pid":3,"m":22851,"st":"t"},{"pid":3,"m":23571,"st":"t"},{"pid":3,"m":23571,"st":"m"},{"pid":3,"m":22131,"st":"t"},{"pid":3,"m":21411,"st":"t"},{"pid":3,"m":22131,"st":"t"},{"pid":3,"m":22131,"st":"m"},{"pid":3,"m":20691,"st":"m"},{"pid":3,"m":19971,"st":"m"},{"pid":3,"m":20691,"st":"t"},{"pid":3,"m":20691,"st":"m"},{"pid":3,"m":19251,"st":"t"},{"pid":3,"m":18531,"st":"t"},{"pid":3,"m":19251,"st":"t"},{"pid":3,"m":19251,"st":"t"},{"pid":3,"m":17811,"st":"t"},{"pid":3,"m":17091,"st":"m"},{"pid":3,"m":17811,"st":"t"},{"pid":3,"m":17811,"st":"t"},{"pid":3,"m":16371,"st":"m"},{"pid":3,"m":15651,"st":"t"},{"pid":3,"m":16371,"st":"m"},{"pid":3,"m":16371,"st":"m"},{"pid":3,"m":14931,"st":"m"},{"pid":3,"m":14211,"st":"t"},{"pid":3,"m":14931,"st":"t"},{"pid":3,"m":14931,"st":"t"},{"pid":3,"m":13491,"st":"t"},{"pid":3,"m":12771,"st":"m"},{"pid":3,"m":13491,"st":"t"},{"pid":3,"m":13491,"st":"t"},{"pid":3,"m":12051,"st":"m"},{"pid":3,"m":11331,"st":"m"},{"pid":3,"m":12051,"st":"t"},{"pid":3,"m":12051,"st":"t"},{"pid":3,"m":10611,"st":"m"},{"pid":3,"m":9891,"st":"t"},{"pid":3,"m":10611,"st":"m"},{"pid":3,"m":10611,"st":"t"},{"pid":3,"m":9171,"st":"m"},{"pid":3,"m":8451,"st":"t"},{"pid":3,"m":9171,"st":"t"},{"pid":3,"m":9171,"st":"m"},{"pid":3,"m":7731,"st":"m"},{"pid":3,"m":7011,"st":"m"},{"pid":3,"m":7731,"st":"t"},{"pid":3,"m":7731,"st":"m"},{"pid":3,"m":6291,"st":"t"},{"pid":3,"m":5571,"st":"t"},{"pid":3,"m":6291,"st":"t"},{"pid":3,"m":6291,"st":"t"},{"pid":3,"m":4851,"st":"t"},{"pid":3,"m":4131,"st":"m"},{"pid":3,"m":4851,"st":"m"},{"pid":3,"m":4851,"st":"t"},{"pid":3,"m":3411,"st":"t"},{"pid":3,"m":2691,"st":"m"},{"pid":3,"m":3411,"st":"t"},{"pid":3,"m":3411,"st":"m"},{"pid":3,"m":1971,"st":"m"},{"pid":3,"m":1251,"st":"t"},{"pid":3,"m":1971,"st":"t"},{"pid":3,"m":1971,"st":"t"},{"pid":3,"m":531,"st":"t"},{"pid":3,"m":531,"st":"t"},{"pid":3,"m":531,"st":"m"},{"pid":4,"m":43731,"st":"t"},{"pid":4,"m":43011,"st":"t"},{"pid":4,"m":42291,"st":"t"},{"pid":4,"m":41571,"st":"t"},{"pid":4,"m":40851,"st":"t"},{"pid":4,"m":40131,"st":"t"},{"pid":4,"m":39411,"st":"t"},{"pid":4,"m":38691,"st":"t"},{"pid":4,"m":37971,"st":"t"},{"pid":4,"m":37251,"st":"t"},{"pid":4,"m":36531,"st":"t"},{"pid":4,"m":35811,"st":"m"},{"pid":4,"m":35091,"st":"t"},{"pid":4,"m":34371,"st":"t"},{"pid":4,"m":33651,"st":"t"},{"pid":4,"m":32931,"st":"t"},{"pid":4,"m":32211,"st":"t"},{"pid":4,"m":31491,"st":"t"},{"pid":4,"m":30771,"st":"t"},{"pid":4,"m":30051,"st":"t"},{"pid":4,"m":29331,"st":"t"},{"pid":4,"m":28611,"st":"t"},{"pid":4,"m":27891,"st":"t"},{"pid":4,"m":27171,"st":"t"},{"pid":4,"m":26451,"st":"t"},{"pid":4,"m":25731,"st":"t"},{"pid":4,"m":25011,"st":"t"},{"pid":4,"m":24291,"st":"t"},{"pid":4,"m":23571,"st":"t"},{"pid":4,"m":22851,"st":"t"},{"pid":4,"m":22131,"st":"t"},{"pid":4,"m":21411,"st":"t"},{"pid":4,"m":20691,"st":"t"},{"pid":4,"m":19971,"st":"t"},{"pid":4,"m":19251,"st":"t"},{"pid":4,"m":18531,"st":"t"},{"pid":4,"m":17811,"st":"t"},{"pid":4,"m":17091,"st":"t"},{"pid":4,"m":16371,"st":"t"},{"pid":4,"m":15651,"st":"t"},{"pid":4,"m":14931,"st":"t"},{"pid":4,"m":14211,"st":"t"},{"pid":4,"m":13491,"st":"t"},{"pid":4,"m":12771,"st":"t"},{"pid":4,"m":12051,"st":"t"},{"pid":4,"m":11331,"st":"t"},{"pid":4,"m":10611,"st":"m"},{"pid":4,"m":9891,"st":"t"},{"pid":4,"m":9171,"st":"t"},{"pid":4,"m":8451,"st":"t"},{"pid":4,"m":7731,"st":"t"},{"pid":4,"m":7011,"st":"t"},{"pid":4,"m":6291,"st":"t"},{"pid":4,"m":5571,"st":"t"},{"pid":4,"m":4851,"st":"t"},{"pid":4,"m":4131,"st":"t"},{"pid":4,"m":3411,"st":"t"},{"pid":4,"m":2691,"st":"t"},{"pid":4,"m":1971,"st":"t"},{"pid":4,"m":1251,"st":"t"},{"pid":4,"m":531,"st":"t"},{"pid":5,"m":43731,"st":"t"},{"pid":5,"m":42291,"st":"m"},{"pid":5,"m":40851,"st":"t"},{"pid":5,"m":39411,"st":"t"},{"pid":5,"m":37971,"st":"m"},{"pid":5,"m":36531,"st":"t"},{"pid":5,"m":35091,"st":"t"},{"pid":5,"m":33651,"st":"m"},{"pid":5,"m":32211,"st":"t"},{"pid":5,"m":30771,"st":"t"},{"pid":5,"m":29331,"st":"t"},{"pid":5,"m":27891,"st":"m"},{"pid":5,"m":26451,"st":"t"},{"pid":5,"m":25011,"st":"t"},{"pid":5,"m":23571,"st":"t"},{"pid":5,"m":22131,"st":"t"},{"pid":5,"m":20691,"st":"m"},{"pid":5,"m":19251,"st":"m"},{"pid":5,"m":17811,"st":"m"},{"pid":5,"m":16371,"st":"t"},{"pid":5,"m":14931,"st":"t"},{"pid":5,"m":13491,"st":"t"},{"pid":5,"m":12051,"st":"t"},{"pid":5,"m":10611,"st":"t"},{"pid":5,"m":9171,"st":"t"},{"pid":5,"m":7731,"st":"m"},{"pid":5,"m":6291,"st":"t"},{"pid":5,"m":4851,"st":"t"},{"pid":5,"m":3411,"st":"m"},{"pid":5,"m":1971,"st":"t"},{"pid":5,"m":531,"st":"m"},{"pid":6,"m":43731,"st":"t"},{"pid":6,"m":42291,"st":"t"},{"pid":6,"m":40851,"st":"t"},{"pid":6,"m":39411,"st":"t"},{"pid":6,"m":37971,"st":"t"},{"pid":6,"m":36531,"st":"t"},{"pid":6,"m":35091,"st":"t"},{"pid":6,"m":33651,"st":"t"},{"pid":6,"m":32211,"st":"t"},{"pid":6,"m":30771,"st":"t"},{"pid":6,"m":29331,"st":"t"},{"pid":6,"m":27891,"st":"t"},{"pid":6,"m":26451,"st":"t"},{"pid":6,"m":25011,"st":"t"},{"pid":6,"m":23571,"st":"t"},{"pid":6,"m":22131,"st":"m"},{"pid":6,"m":20691,"st":"t"},{"pid":6,"m":19251,"st":"t"},{"pid":6,"m":17811,"st":"t"},{"pid":6,"m":16371,"st":"t"},{"pid":6,"m":14931,"st":"t"},{"pid":6,"m":13491,"st":"t"},{"pid":6,"m":12051,"st":"t"},{"pid":6,"m":10611,"st":"t"},{"pid":6,"m":9171,"st":"t"},{"pid":6,"m":7731,"st":"t"},{"pid":6,"m":6291,"st":"t"},{"pid":6,"m":4851,"st":"t"},{"pid":6,"m":3411,"st":"t"},{"pid":6,"m":1971,"st":"t"},{"pid":6,"m":531,"st":"t"},{"pid":7,"m":43731,"st":"t"},{"pid":7,"m":43011,"st":"t"},{"pid":7,"m":42291,"st":"t"},{"pid":7,"m":41571,"st":"t"},{"pid":7,"m":40851,"st":"t"},{"pid":7,"m":40131,"st":"t"},{"pid":7,"m":39411,"st":"t"},{"pid":7,"m":38691,"st":"t"},{"pid":7,"m":37971,"st":"t"},{"pid":7,"m":37251,"st":"t"},{"pid":7,"m":36531,"st":"t"},{"pid":7,"m":35811,"st":"t"},{"pid":7,"m":35091,"st":"t"},{"pid":7,"m":34371,"st":"t"},{"pid":7,"m":33651,"st":"t"},{"pid":7,"m":32931,"st":"t"},{"pid":7,"m":32211,"st":"t"},{"pid":7,"m":31491,"st":"t"},{"pid":7,"m":30771,"st":"t"},{"pid":7,"m":30051,"st":"t"},{"pid":7,"m":29331,"st":"t"},{"pid":7,"m":28611,"st":"t"},{"pid":7,"m":27891,"st":"t"},{"pid":7,"m":27171,"st":"t"},{"pid":7,"m":26451,"st":"t"},{"pid":7,"m":25731,"st":"t"},{"pid":7,"m":25011,"st":"t"},{"pid":7,"m":24291,"st":"m"},{"pid":7,"m":23571,"st":"t"},{"pid":7,"m":22851,"st":"t"},{"pid":7,"m":22131,"st":"t"},{"pid":7,"m":21411,"st":"t"},{"pid":7,"m":20691,"st":"t"},{"pid":7,"m":19971,"st":"t"},{"pid":7,"m":19251,"st":"t"},{"pid":7,"m":18531,"st":"t"},{"pid":7,"m":17811,"st":"t"},{"pid":7,"m":17091,"st":"t"},{"pid":7,"m":16371,"st":"m"},{"pid":7,"m":15651,"st":"t"},{"pid":7,"m":14931,"st":"t"},{"pid":7,"m":14211,"st":"t"},{"pid":7,"m":13491,"st":"t"},{"pid":7,"m":12771,"st":"t"},{"pid":7,"m":12051,"st":"t"},{"pid":7,"m":11331,"st":"m"},{"pid":7,"m":10611,"st":"t"},{"pid":7,"m":9891,"st":"t"},{"pid":7,"m":9171,"st":"t"},{"pid":7,"m":8451,"st":"t"},{"pid":7,"m":7731,"st":"t"},{"pid":7,"m":7011,"st":"t"},{"pid":7,"m":6291,"st":"t"},{"pid":7,"m":5571,"st":"m"},{"pid":7,"m":4851,"st":"t"},{"pid":7,"m":4131,"st":"t"},{"pid":7,"m":3411,"st":"t"},{"pid":7,"m":2691,"st":"t"},{"pid":7,"m":1971,"st":"m"},{"pid":7,"m":1251,"st":"t"},{"pid":7,"m":531,"st":"t"},{"pid":8,"m":43731,"st":"t"},{"pid":8,"m":43011,"st":"t"},{"pid":8,"m":43731,"st":"t"},{"pid":8,"m":43731,"st":"t"},{"pid":8,"m":42291,"st":"t"},{"pid":8,"m":41571,"st":"t"},{"pid":8,"m":42291,"st":"t"},{"pid":8,"m":42291,"st":"t"},{"pid":8,"m":40851,"st":"t"},{"pid":8,"m":40131,"st":"t"},{"pid":8,"m":40851,"st":"t"},{"pid":8,"m":40851,"st":"t"},{"pid":8,"m":39411,"st":"t"},{"pid":8,"m":38691,"st":"t"},{"pid":8,"m":39411,"st":"m"},{"pid":8,"m":39411,"st":"t"},{"pid":8,"m":37971,"st":"m"},{"pid":8,"m":37251,"st":"t"},{"pid":8,"m":37971,"st":"t"},{"pid":8,"m":37971,"st":"t"},{"pid":8,"m":36531,"st":"t"},{"pid":8,"m":35811,"st":"t"},{"pid":8,"m":36531,"st":"t"},{"pid":8,"m":36531,"st":"t"},{"pid":8,"m":35091,"st":"t"},{"pid":8,"m":34371,"st":"m"},{"pid":8,"m":35091,"st":"m"},{"pid":8,"m":35091,"st":"t"},{"pid":8,"m":33651,"st":"t"},{"pid":8,"m":32931,"st":"t"},{"pid":8,"m":33651,"st":"t"},{"pid":8,"m":33651,"st":"t"},{"pid":8,"m":32211,"st":"t"},{"pid":8,"m":31491,"st":"t"},{"pid":8,"m":32211,"st":"t"},{"pid":8,"m":32211,"st":"m"},{"pid":8,"m":30771,"st":"t"},{"pid":8,"m":30051,"st":"t"},{"pid":8,"m":30771,"st":"t"},{"pid":8,"m":30771,"st":"t"},{"pid":8,"m":29331,"st":"t"},{"pid":8,"m":28611,"st":"t"},{"pid":8,"m":29331,"st":"t"},{"pid":8,"m":29331,"st":"t"},{"pid":8,"m":27891,"st":"t"},{"pid":8,"m":27171,"st":"t"},{"pid":8,"m":27891,"st":"t"},{"pid":8,"m":27891,"st":"m"},{"pid":8,"m":26451,"st":"m"},{"pid":8,"m":25731,"st":"t"},{"pid":8,"m":26451,"st":"t"},{"pid":8,"m":26451,"st":"t"},{"pid":8,"m":25011,"st":"t"},{"pid":8,"m":24291,"st":"t"},{"pid":8,"m":25011,"st":"t"},{"pid":8,"m":25011,"st":"t"},{"pid":8,"m":23571,"st":"t"},{"pid":8,"m":22851,"st":"t"},{"pid":8,"m":23571,"st":"t"},{"pid":8,"m":23571,"st":"m"},{"pid":8,"m":22131,"st":"t"},{"pid":8,"m":21411,"st":"t"},{"pid":8,"m":22131,"st":"t"},{"pid":8,"m":22131,"st":"t"},{"pid":8,"m":20691,"st":"m"},{"pid":8,"m":19971,"st":"t"},{"pid":8,"m":20691,"st":"t"},{"pid":8,"m":20691,"st":"m"},{"pid":8,"m":19251,"st":"m"},{"pid":8,"m":18531,"st":"t"},{"pid":8,"m":19251,"st":"t"},{"pid":8,"m":19251,"st":"t"},{"pid":8,"m":17811,"st":"t"},{"pid":8,"m":17091,"st":"t"},{"pid":8,"m":17811,"st":"t"},{"pid":8,"m":17811,"st":"m"},{"pid":8,"m":16371,"st":"t"},{"pid":8,"m":15651,"st":"t"},{"pid":8,"m":16371,"st":"t"},{"pid":8,"m":16371,"st":"t"},{"pid":8,"m":14931,"st":"t"},{"pid":8,"m":14211,"st":"m"},{"pid":8,"m":14931,"st":"t"},{"pid":8,"m":14931,"st":"t"},{"pid":8,"m":13491,"st":"t"},{"pid":8,"m":12771,"st":"t"},{"pid":8,"m":13491,"st":"t"},{"pid":8,"m":13491,"st":"t"},{"pid":8,"m":12051,"st":"t"},{"pid":8,"m":11331,"st":"t"},{"pid":8,"m":12051,"st":"t"},{"pid":8,"m":12051,"st":"t"},{"pid":8,"m":10611,"st":"t"},{"pid":8,"m":9891,"st":"t"},{"pid":8,"m":10611,"st":"m"},{"pid":8,"m":10611,"st":"t"},{"pid":8,"m":9171,"st":"m"},{"pid":8,"m":8451,"st":"t"},{"pid":8,"m":9171,"st":"t"},{"pid":8,"m":9171,"st":"t"},{"pid":8,"m":7731,"st":"t"},{"pid":8,"m":7011,"st":"t"},{"pid":8,"m":7731,"st":"m"},{"pid":8,"m":7731,"st":"t"},{"pid":8,"m":6291,"st":"m"},{"pid":8,"m":5571,"st":"t"},{"pid":8,"m":6291,"st":"t"},{"pid":8,"m":6291,"st":"m"},{"pid":8,"m":4851,"st":"t"},{"pid":8,"m":4131,"st":"t"},{"pid":8,"m":4851,"st":"t"},{"pid":8,"m":4851,"st":"t"},{"pid":8,"m":3411,"st":"t"},{"pid":8,"m":2691,"st":"t"},{"pid":8,"m":3411,"st":"t"},{"pid":8,"m":3411,"st":"t"},{"pid":8,"m":1971,"st":"m"},{"pid":8,"m":1251,"st":"t"},{"pid":8,"m":1971,"st":"t"},{"pid":8,"m":1971,"st":"t"},{"pid":8,"m":531,"st":"m"},{"pid":8,"m":531,"st":"t"},{"pid":8,"m":531,"st":"t"},{"pid":9,"m":43731,"st":"m"},{"pid":9,"m":43011,"st":"m"},{"pid":9,"m":43731,"st":"m"},{"pid":9,"m":43731,"st":"t"},{"pid":9,"m":42291,"st":"t"},{"pid":9,"m":41571,"st":"m"},{"pid":9,"m":42291,"st":"t"},{"pid":9,"m":42291,"st":"t"},{"pid":9,"m":40851,"st":"t"},{"pid":9,"m":40131,"st":"m"},{"pid":9,"m":40851,"st":"t"},{"pid":9,"m":40851,"st":"m"},{"pid":9,"m":39411,"st":"t"},{"pid":9,"m":38691,"st":"t"},{"pid":9,"m":39411,"st":"t"},{"pid":9,"m":39411,"st":"m"},{"pid":9,"m":37971,"st":"t"},{"pid":9,"m":37251,"st":"m"},{"pid":9,"m":37971,"st":"t"},{"pid":9,"m":37971,"st":"m"},{"pid":9,"m":36531,"st":"t"},{"pid":9,"m":35811,"st":"m"},{"pid":9,"m":36531,"st":"t"},{"pid":9,"m":36531,"st":"t"},{"pid":9,"m":35091,"st":"m"},{"pid":9,"m":34371,"st":"t"},{"pid":9,"m":35091,"st":"t"},{"pid":9,"m":35091,"st":"t"},{"pid":9,"m":33651,"st":"t"},{"pid":9,"m":32931,"st":"t"},{"pid":9,"m":33651,"st":"t"},{"pid":9,"m":33651,"st":"t"},{"pid":9,"m":32211,"st":"t"},{"pid":9,"m":31491,"st":"t"},{"pid":9,"m":32211,"st":"t"},{"pid":9,"m":32211,"st":"t"},{"pid":9,"m":30771,"st":"t"},{"pid":9,"m":30051,"st":"t"},{"pid":9,"m":30771,"st":"t"},{"pid":9,"m":30771,"st":"t"},{"pid":9,"m":29331,"st":"t"},{"pid":9,"m":28611,"st":"t"},{"pid":9,"m":29331,"st":"m"},{"pid":9,"m":29331,"st":"t"},{"pid":9,"m":27891,"st":"m"},{"pid":9,"m":27171,"st":"t"},{"pid":9,"m":27891,"st":"t"},{"pid":9,"m":27891,"st":"t"},{"pid":9,"m":26451,"st":"m"},{"pid":9,"m":25731,"st":"m"},{"pid":9,"m":26451,"st":"m"},{"pid":9,"m":26451,"st":"m"},{"pid":9,"m":25011,"st":"t"},{"pid":9,"m":24291,"st":"m"},{"pid":9,"m":25011,"st":"t"},{"pid":9,"m":25011,"st":"t"},{"pid":9,"m":23571,"st":"t"},{"pid":9,"m":22851,"st":"t"},{"pid":9,"m":23571,"st":"m"},{"pid":9,"m":23571,"st":"t"},{"pid":9,"m":22131,"st":"t"},{"pid":9,"m":21411,"st":"m"},{"pid":9,"m":22131,"st":"m"},{"pid":9,"m":22131,"st":"t"},{"pid":9,"m":20691,"st":"m"},{"pid":9,"m":19971,"st":"m"},{"pid":9,"m":20691,"st":"t"},{"pid":9,"m":20691,"st":"m"},{"pid":9,"m":19251,"st":"t"},{"pid":9,"m":18531,"st":"t"},{"pid":9,"m":19251,"st":"t"},{"pid":9,"m":19251,"st":"t"},{"pid":9,"m":17811,"st":"t"},{"pid":9,"m":17091,"st":"t"},{"pid":9,"m":17811,"st":"t"},{"pid":9,"m":17811,"st":"t"},{"pid":9,"m":16371,"st":"t"},{"pid":9,"m":15651,"st":"m"},{"pid":9,"m":16371,"st":"m"},{"pid":9,"m":16371,"st":"m"},{"pid":9,"m":14931,"st":"t"},{"pid":9,"m":14211,"st":"m"},{"pid":9,"m":14931,"st":"m"},{"pid":9,"m":14931,"st":"m"},{"pid":9,"m":13491,"st":"t"},{"pid":9,"m":12771,"st":"t"},{"pid":9,"m":13491,"st":"m"},{"pid":9,"m":13491,"st":"m"},{"pid":9,"m":12051,"st":"t"},{"pid":9,"m":11331,"st":"t"},{"pid":9,"m":12051,"st":"m"},{"pid":9,"m":12051,"st":"t"},{"pid":9,"m":10611,"st":"m"},{"pid":9,"m":9891,"st":"t"},{"pid":9,"m":10611,"st":"t"},{"pid":9,"m":10611,"st":"m"},{"pid":9,"m":9171,"st":"t"},{"pid":9,"m":8451,"st":"m"},{"pid":9,"m":9171,"st":"t"},{"pid":9,"m":9171,"st":"m"},{"pid":9,"m":7731,"st":"m"},{"pid":9,"m":7011,"st":"m"},{"pid":9,"m":7731,"st":"t"},{"pid":9,"m":7731,"st":"m"},{"pid":9,"m":6291,"st":"t"},{"pid":9,"m":5571,"st":"m"},{"pid":9,"m":6291,"st":"t"},{"pid":9,"m":6291,"st":"t"},{"pid":9,"m":4851,"st":"t"},{"pid":9,"m":4131,"st":"m"},{"pid":9,"m":4851,"st":"m"},{"pid":9,"m":4851,"st":"m"},{"pid":9,"m":3411,"st":"t"},{"pid":9,"m":2691,"st":"t"},{"pid":9,"m":3411,"st":"t"},{"pid":9,"m":3411,"st":"t"},{"pid":9,"m":1971,"st":"t"},{"pid":9,"m":1251,"st":"m"},{"pid":9,"m":1971,"st":"t"},{"pid":9,"m":1971,"st":"t"},{"pid":9,"m":531,"st":"t"},{"pid":9,"m":531,"st":"m"},{"pid":9,"m":531,"st":"m"},{"pid":10,"m":43731,"st":"t"},{"pid":10,"m":43011,"st":"t"},{"pid":10,"m":42291,"st":"t"},{"pid":10,"m":41571,"st":"t"},{"pid":10,"m":40851,"st":"t"},{"pid":10,"m":40131,"st":"t"},{"pid":10,"m":39411,"st":"t"},{"pid":10,"m":38691,"st":"t"},{"pid":10,"m":37971,"st":"m"},{"pid":10,"m":37251,"st":"m"},{"pid":10,"m":36531,"st":"t"},{"pid":10,"m":35811,"st":"t"},{"pid":10,"m":35091,"st":"t"},{"pid":10,"m":34371,"st":"t"},{"pid":10,"m":33651,"st":"t"},{"pid":10,"m":32931,"st":"t"},{"pid":10,"m":32211,"st":"t"},{"pid":10,"m":31491,"st":"t"},{"pid":10,"m":30771,"st":"t"},{"pid":10,"m":30051,"st":"t"},{"pid":10,"m":29331,"st":"t"},{"pid":10,"m":28611,"st":"t"},{"pid":10,"m":27891,"st":"t"},{"pid":10,"m":27171,"st":"t"},{"pid":10,"m":26451,"st":"t"},{"pid":10,"m":25731,"st":"t"},{"pid":10,"m":25011,"st":"t"},{"pid":10,"m":24291,"st":"t"},{"pid":10,"m":23571,"st":"t"},{"pid":10,"m":22851,"st":"m"},{"pid":10,"m":22131,"st":"m"},{"pid":10,"m":21411,"st":"t"},{"pid":10,"m":20691,"st":"t"},{"pid":10,"m":19971,"st":"t"},{"pid":10,"m":19251,"st":"t"},{"pid":10,"m":18531,"st":"t"},{"pid":10,"m":17811,"st":"t"},{"pid":10,"m":17091,"st":"t"},{"pid":10,"m":16371,"st":"t"},{"pid":10,"m":15651,"st":"t"},{"pid":10,"m":14931,"st":"t"},{"pid":10,"m":14211,"st":"t"},{"pid":10,"m":13491,"st":"t"},{"pid":10,"m":12771,"st":"t"},{"pid":10,"m":12051,"st":"t"},{"pid":10,"m":11331,"st":"t"},{"pid":10,"m":10611,"st":"t"},{"pid":10,"m":9891,"st":"t"},{"pid":10,"m":9171,"st":"t"},{"pid":10,"m":8451,"st":"t"},{"pid":10,"m":7731,"st":"t"},{"pid":10,"m":7011,"st":"t"},{"pid":10,"m":6291,"st":"t"},{"pid":10,"m":5571,"st":"t"},{"pid":10,"m":4851,"st":"t"},{"pid":10,"m":4131,"st":"t"},{"pid":10,"m":3411,"st":"t"},{"pid":10,"m":2691,"st":"t"},{"pid":10,"m":1971,"st":"t"},{"pid":10,"m":1251,"st":"t"},{"pid":10,"m":531,"st":"t"},{"pid":11,"m":43731,"st":"t"},{"pid":11,"m":42291,"st":"t"},{"pid":11,"m":40851,"st":"t"},{"pid":11,"m":39411,"st":"t"},{"pid":11,"m":37971,"st":"t"},{"pid":11,"m":36531,"st":"t"},{"pid":11,"m":35091,"st":"t"},{"pid":11,"m":33651,"st":"m"},{"pid":11,"m":32211,"st":"t"},{"pid":11,"m":30771,"st":"t"},{"pid":11,"m":29331,"st":"t"},{"pid":11,"m":27891,"st":"t"},{"pid":11,"m":26451,"st":"m"},{"pid":11,"m":25011,"st":"t"},{"pid":11,"m":23571,"st":"t"},{"pid":11,"m":22131,"st":"t"},{"pid":11,"m":20691,"st":"t"},{"pid":11,"m":19251,"st":"t"},{"pid":11,"m":17811,"st":"t"},{"pid":11,"m":16371,"st":"t"},{"pid":11,"m":14931,"st":"t"},{"pid":11,"m":13491,"st":"t"},{"pid":11,"m":12051,"st":"t"},{"pid":11,"m":10611,"st":"t"},{"pid":11,"m":9171,"st":"t"},{"pid":11,"m":7731,"st":"t"},{"pid":11,"m":6291,"st":"t"},{"pid":11,"m":4851,"st":"t"},{"pid":11,"m":3411,"st":"t"},{"pid":11,"m":1971,"st":"t"},{"pid":11,"m":531,"st":"t"},{"pid":12,"m":43731,"st":"t"},{"pid":12,"m":43011,"st":"t"},{"pid":12,"m":43731,"st":"t"},{"pid":12,"m":42291,"st":"t"},{"pid":12,"m":41571,"st":"t"},{"pid":12,"m":42291,"st":"t"},{"pid":12,"m":40851,"st":"t"},{"pid":12,"m":40131,"st":"t"},{"pid":12,"m":40851,"st":"t"},{"pid":12,"m":39411,"st":"t"},{"pid":12,"m":38691,"st":"m"},{"pid":12,"m":39411,"st":"t"},{"pid":12,"m":37971,"st":"t"},{"pid":12,"m":37251,"st":"t"},{"pid":12,"m":37971,"st":"t"},{"pid":12,"m":36531,"st":"t"},{"pid":12,"m":35811,"st":"t"},{"pid":12,"m":36531,"st":"t"},{"pid":12,"m":35091,"st":"t"},{"pid":12,"m":34371,"st":"t"},{"pid":12,"m":35091,"st":"t"},{"pid":12,"m":33651,"st":"t"},{"pid":12,"m":32931,"st":"t"},{"pid":12,"m":33651,"st":"t"},{"pid":12,"m":32211,"st":"t"},{"pid":12,"m":31491,"st":"t"},{"pid":12,"m":32211,"st":"t"},{"pid":12,"m":30771,"st":"t"},{"pid":12,"m":30051,"st":"t"},{"pid":12,"m":30771,"st":"t"},{"pid":12,"m":29331,"st":"t"},{"pid":12,"m":28611,"st":"t"},{"pid":12,"m":29331,"st":"t"},{"pid":12,"m":27891,"st":"t"},{"pid":12,"m":27171,"st":"t"},{"pid":12,"m":27891,"st":"t"},{"pid":12,"m":26451,"st":"t"},{"pid":12,"m":25731,"st":"t"},{"pid":12,"m":26451,"st":"t"},{"pid":12,"m":25011,"st":"t"},{"pid":12,"m":24291,"st":"m"},{"pid":12,"m":25011,"st":"t"},{"pid":12,"m":23571,"st":"t"},{"pid":12,"m":22851,"st":"t"},{"pid":12,"m":23571,"st":"t"},{"pid":12,"m":22131,"st":"t"},{"pid":12,"m":21411,"st":"t"},{"pid":12,"m":22131,"st":"t"},{"pid":12,"m":20691,"st":"t"},{"pid":12,"m":19971,"st":"t"},{"pid":12,"m":20691,"st":"t"},{"pid":12,"m":19251,"st":"m"},{"pid":12,"m":18531,"st":"t"},{"pid":12,"m":19251,"st":"t"},{"pid":12,"m":17811,"st":"m"},{"pid":12,"m":17091,"st":"t"},{"pid":12,"m":17811,"st":"t"},{"pid":12,"m":16371,"st":"t"},{"pid":12,"m":15651,"st":"t"},{"pid":12,"m":16371,"st":"t"},{"pid":12,"m":14931,"st":"t"},{"pid":12,"m":14211,"st":"t"},{"pid":12,"m":14931,"st":"t"},{"pid":12,"m":13491,"st":"t"},{"pid":12,"m":12771,"st":"t"},{"pid":12,"m":13491,"st":"t"},{"pid":12,"m":12051,"st":"m"},{"pid":12,"m":11331,"st":"t"},{"pid":12,"m":12051,"st":"t"},{"pid":12,"m":10611,"st":"t"},{"pid":12,"m":9891,"st":"t"},{"pid":12,"m":10611,"st":"t"},{"pid":12,"m":9171,"st":"t"},{"pid":12,"m":8451,"st":"t"},{"pid":12,"m":9171,"st":"t"},{"pid":12,"m":7731,"st":"t"},{"pid":12,"m":7011,"st":"t"},{"pid":12,"m":7731,"st":"t"},{"pid":12,"m":6291,"st":"t"},{"pid":12,"m":5571,"st":"t"},{"pid":12,"m":6291,"st":"t"},{"pid":12,"m":4851,"st":"t"},{"pid":12,"m":4131,"st":"t"},{"pid":12,"m":4851,"st":"t"},{"pid":12,"m":3411,"st":"t"},{"pid":12,"m":2691,"st":"t"},{"pid":12,"m":3411,"st":"t"},{"pid":12,"m":1971,"st":"t"},{"pid":12,"m":1251,"st":"t"},{"pid":12,"m":1971,"st":"t"},{"pid":12,"m":531,"st":"t"},{"pid":12,"m":531,"st":"t"}],"alerts":[{"id":32,"pid":2,"level":"amber","tier":3,"reason":"2 missed doses in the last 3 days","status":"resolved","m":40748,"ack":43,"res":450},{"id":29,"pid":9,"level":"red","tier":5,"reason":"4 missed doses in the last 3 days and BP above target","status":"resolved","m":39320,"ack":12,"res":162},{"id":9,"pid":9,"level":"amber","tier":3,"reason":"No reading for 3 days","status":"resolved","m":39168,"ack":22,"res":230},{"id":16,"pid":1,"level":"red","tier":4,"reason":"BP 176/108 is very high","status":"resolved","m":36048,"ack":12,"res":420},{"id":13,"pid":8,"level":"amber","tier":3,"reason":"Glucose trending up over the last readings","status":"resolved","m":36026,"ack":40,"res":388},{"id":31,"pid":5,"level":"amber","tier":1,"reason":"No reading for 3 days","status":"resolved","m":35070,"ack":10,"res":158},{"id":19,"pid":9,"level":"amber","tier":2,"reason":"Glucose trending up over the last readings","status":"resolved","m":34697,"ack":19,"res":297},{"id":21,"pid":8,"level":"amber","tier":2,"reason":"BP above target in the last 3 readings","status":"resolved","m":33445,"ack":22,"res":268},{"id":30,"pid":4,"level":"amber","tier":1,"reason":"No reading for 3 days","status":"resolved","m":33271,"ack":49,"res":509},{"id":10,"pid":8,"level":"amber","tier":1,"reason":"2 missed doses in the last 3 days","status":"resolved","m":27904,"ack":21,"res":365},{"id":25,"pid":4,"level":"amber","tier":2,"reason":"Glucose trending up over the last readings","status":"resolved","m":27816,"ack":11,"res":235},{"id":7,"pid":5,"level":"amber","tier":3,"reason":"2 missed doses in the last 3 days","status":"resolved","m":27747,"ack":17,"res":319},{"id":12,"pid":5,"level":"amber","tier":3,"reason":"2 missed doses in the last 3 days","status":"resolved","m":26380,"ack":50,"res":91},{"id":8,"pid":3,"level":"red","tier":4,"reason":"Glucose 268 mg/dL is high (>250)","status":"resolved","m":26071,"ack":8,"res":523},{"id":14,"pid":9,"level":"amber","tier":1,"reason":"No reading for 3 days","status":"resolved","m":24527,"ack":19,"res":409},{"id":11,"pid":3,"level":"amber","tier":2,"reason":"2 missed doses in the last 3 days","status":"resolved","m":23224,"ack":30,"res":393},{"id":15,"pid":8,"level":"red","tier":5,"reason":"BP 176/108 is very high","status":"resolved","m":21972,"ack":7,"res":287},{"id":22,"pid":11,"level":"amber","tier":1,"reason":"BP above target in the last 3 readings","status":"resolved","m":20755,"ack":7,"res":162},{"id":27,"pid":12,"level":"amber","tier":2,"reason":"2 missed doses in the last 3 days","status":"resolved","m":20433,"ack":11,"res":559},{"id":18,"pid":9,"level":"amber","tier":1,"reason":"2 missed doses in the last 3 days","status":"resolved","m":20275,"ack":15,"res":68},{"id":3,"pid":9,"level":"amber","tier":1,"reason":"2 missed doses in the last 3 days","status":"resolved","m":20255,"ack":42,"res":439},{"id":20,"pid":6,"level":"red","tier":4,"reason":"BP 176/108 is very high","status":"resolved","m":17667,"ack":4,"res":151},{"id":33,"pid":3,"level":"amber","tier":1,"reason":"No reading for 3 days","status":"resolved","m":17596,"ack":37,"res":347},{"id":34,"pid":5,"level":"amber","tier":1,"reason":"Glucose above 180 after meals","status":"resolved","m":16125,"ack":15,"res":162},{"id":23,"pid":8,"level":"red","tier":4,"reason":"Reported warning symptom: severe headache","status":"resolved","m":13100,"ack":12,"res":548},{"id":5,"pid":2,"level":"red","tier":4,"reason":"BP 176/108 is very high","status":"resolved","m":12017,"ack":4,"res":457},{"id":28,"pid":12,"level":"red","tier":4,"reason":"Reported warning symptom: severe headache","status":"resolved","m":10331,"ack":3,"res":503},{"id":1,"pid":8,"level":"red","tier":4,"reason":"BP 176/108 is very high","status":"resolved","m":7669,"ack":4,"res":353},{"id":2,"pid":3,"level":"amber","tier":2,"reason":"Glucose trending up over the last readings","status":"resolved","m":4770,"ack":32,"res":174},{"id":26,"pid":1,"level":"amber","tier":1,"reason":"No reading for 3 days","status":"resolved","m":3322,"ack":13,"res":435},{"id":24,"pid":8,"level":"amber","tier":2,"reason":"Glucose above 180 after meals","status":"resolved","m":3137,"ack":7,"res":238},{"id":17,"pid":5,"level":"amber","tier":1,"reason":"2 missed doses in the last 3 days","status":"resolved","m":2970,"ack":54,"res":427},{"id":4,"pid":12,"level":"amber","tier":2,"reason":"BP above target in the last 3 readings","status":"resolved","m":2969,"ack":35,"res":245},{"id":6,"pid":12,"level":"amber","tier":1,"reason":"BP above target in the last 3 readings","status":"resolved","m":1851,"ack":18,"res":356}],"briefs":[{"pid":1,"text":"Ramesh Iyer, 58 M - Type 2 Diabetes + Hypertension. Overall status: GREEN (score 6).\nGlucose (last 14 days): average 120 mg/dL, range 103-160.\nBlood pressure (last 14 days): average 122/79 mmHg.\nMedicine adherence over 7 days: 96%.\nFlags: 1 missed dose in the last 3 days.\nSuggested focus for the visit: reinforce current routine; routine labs as scheduled.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":2,"text":"Meera Nair, 63 F - Type 2 Diabetes. Overall status: AMBER (score 35).\nGlucose (last 14 days): average 127 mg/dL, range 110-174.\nMedicine adherence over 7 days: 81%.\nFlags: Glucose 168 mg/dL above 130 (fasting); 7-day average glucose 177 mg/dL; 2 missed doses in the last 3 days.\nSuggested focus for the visit: review adherence barriers and recent trend; clinician to decide any treatment change.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":3,"text":"Suresh Patil, 67 M - Hypertension + Type 2 Diabetes. Overall status: RED (score 100).\nGlucose (last 14 days): average 191 mg/dL, range 173-224.\nBlood pressure (last 14 days): average 155/96 mmHg.\nMedicine adherence over 7 days: 61%.\nFlags: Glucose 198 mg/dL above 130 (fasting); 7-day average glucose 204 mg/dL; BP 166/105 is very high.\nSuggested focus for the visit: review adherence barriers and recent trend; clinician to decide any treatment change.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":4,"text":"Kavya Reddy, 45 F - Type 2 Diabetes. Overall status: GREEN (score 0).\nGlucose (last 14 days): average 122 mg/dL, range 105-164.\nMedicine adherence over 7 days: 100%.\nNo active flags.\nSuggested focus for the visit: reinforce current routine; routine labs as scheduled.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":5,"text":"Abdul Rahman, 71 M - Hypertension. Overall status: AMBER (score 44).\nBlood pressure (last 14 days): average 131/85 mmHg.\nMedicine adherence over 7 days: 57%.\nFlags: BP 133/90 is above target; 2 missed doses in the last 3 days; 7-day adherence 57%.\nSuggested focus for the visit: review adherence barriers and recent trend; clinician to decide any treatment change.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":6,"text":"Lakshmi Venkat, 54 F - Hypertension. Overall status: GREEN (score 0).\nBlood pressure (last 14 days): average 147/95 mmHg.\nMedicine adherence over 7 days: 100%.\nNo active flags.\nSuggested focus for the visit: reinforce current routine; routine labs as scheduled.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":7,"text":"Harpreet Singh, 49 M - Type 2 Diabetes. Overall status: GREEN (score 6).\nGlucose (last 14 days): average 124 mg/dL, range 106-164.\nMedicine adherence over 7 days: 86%.\nFlags: 1 missed dose in the last 3 days.\nSuggested focus for the visit: reinforce current routine; routine labs as scheduled.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":8,"text":"Sunita Deshmukh, 60 F - Type 2 Diabetes + Hypertension. Overall status: GREEN (score 12).\nGlucose (last 14 days): average 149 mg/dL, range 121-188.\nBlood pressure (last 14 days): average 135/86 mmHg.\nMedicine adherence over 7 days: 79%.\nFlags: 2 missed doses in the last 3 days.\nSuggested focus for the visit: reinforce current routine; routine labs as scheduled.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":9,"text":"Mohan Das, 74 M - Hypertension + Type 2 Diabetes. Overall status: RED (score 79).\nGlucose (last 14 days): average 161 mg/dL, range 145-199.\nBlood pressure (last 14 days): average 142/90 mmHg.\nMedicine adherence over 7 days: 57%.\nFlags: Glucose 193 mg/dL above 180; 7-day average glucose 170 mg/dL; BP 154/96 is above target.\nSuggested focus for the visit: review adherence barriers and recent trend; clinician to decide any treatment change.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":10,"text":"Farah Khan, 42 F - Type 2 Diabetes. Overall status: GREEN (score 0).\nGlucose (last 14 days): average 121 mg/dL, range 105-154.\nMedicine adherence over 7 days: 100%.\nNo active flags.\nSuggested focus for the visit: reinforce current routine; routine labs as scheduled.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":11,"text":"Gopal Krishnan, 66 M - Hypertension. Overall status: GREEN (score 0).\nBlood pressure (last 14 days): average 122/79 mmHg.\nMedicine adherence over 7 days: 100%.\nNo active flags.\nSuggested focus for the visit: reinforce current routine; routine labs as scheduled.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"},{"pid":12,"text":"Anita Joshi, 57 F - Type 2 Diabetes. Overall status: GREEN (score 0).\nGlucose (last 14 days): average 181 mg/dL, range 156-222.\nMedicine adherence over 7 days: 100%.\nNo active flags.\nSuggested focus for the visit: reinforce current routine; routine labs as scheduled.\n[Sample brief - generated by the simulated seed. Workflow 4 writes real AI briefs.]"}],"meals":[{"pid":1,"d":"2 idli with sambar and chutney","c":55,"tip":"Good balanced choice. Adding a small bowl of vegetables or salad would help keep the rise gentler.","m":1640},{"pid":1,"d":"White rice, dal and potato fry","c":95,"tip":"This is carb-heavy. Consider a smaller rice portion and more dal and vegetables next time.","m":3080}]};
+/* ===== CareLoop dashboard ===== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MIN = 60000, DAY = 86400000;
+const S = { mode: 'demo', shift: 0, view: 'round', sel: 1, filter: 'all', q: '', d: null, phones: null, table: {}, nextId: 1000, live: { url: '', key: '', timer: null }, roi: { n: 1000, base: 15, red: 15, cost: 50000, plat: 150, per: 200, nurse: 28000, auto: 60 } };
+const nowMs = () => Date.now() + S.shift * MIN;
+const fmtDate = (t) => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const fmtTime = (t) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+const ago = (t) => { const m = Math.round((nowMs() - t) / MIN); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; if (m < 1440) return Math.round(m / 60) + ' h ago'; return Math.round(m / 1440) + ' d ago'; };
+const inDays = (t) => { const d = Math.round((t - nowMs()) / DAY); return d <= 0 ? 'today' : d === 1 ? 'tomorrow' : 'in ' + d + ' days'; };
+const LVL = { red: { label: 'Red alert', ord: 0 }, amber: { label: 'Amber watch', ord: 1 }, green: { label: 'Green stable', ord: 2 } };
+const TIERS = [{ n: 1, name: 'Patient', sub: 'nudge' }, { n: 2, name: 'Family', sub: 'alert' }, { n: 3, name: 'Nurse', sub: 'task' }, { n: 4, name: 'Doctor', sub: 'alert' }, { n: 5, name: 'Emergency', sub: 'call 112' }];
+const ICON = {
+  red: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M4.2 1h5.6L13 4.2v5.6L9.8 13H4.2L1 9.8V4.2z" fill="currentColor"/><path d="M7 4v3.6M7 9.4v.2" stroke="var(--crit-bg)" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  amber: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.2l6 11H1z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/><path d="M7 5.4v3.2M7 10.3v.2" stroke="var(--warn-bg)" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  green: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="currentColor"/><path d="M4.2 7.2l2 2 3.6-4" fill="none" stroke="var(--good-bg)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+};
+const badge = (lv) => `<span class="badge ${lv}">${ICON[lv]}${LVL[lv].label}</span>`;
+
+/* ---------- data: demo ---------- */
+function loadDemo() {
+  const T = Date.now(), D = DEMO, st = { t: 'taken', m: 'missed', p: 'pending' };
+  const data = {
+    team: D.team.map(t => ({ ...t })),
+    patients: D.patients.map(p => ({ ...p, next_followup: T + p.next_followup_days * DAY, meds_run_out_on: T + p.meds_run_out_days * DAY })),
+    readings: D.readings.map(r => ({ patient_id: r.pid, recorded_at: T - r.m * MIN, glucose: r.g, glucose_context: r.c, systolic: r.s, diastolic: r.d, pulse: r.p, symptoms: null, source: r.src })),
+    doses: D.doses.map(x => ({ patient_id: x.pid, scheduled_for: T - x.m * MIN, status: st[x.st] })),
+    alerts: D.alerts.map(a => ({ id: a.id, patient_id: a.pid, level: a.level, tier: a.tier, reason: a.reason, status: a.status, created_at: T - a.m * MIN, acknowledged_at: T - (a.m - a.ack) * MIN, resolved_at: T - (a.m - a.res) * MIN })),
+    briefs: {}, meals: D.meals.map(m => ({ patient_id: m.pid, description: m.d, est_carbs_g: m.c, tip: m.tip, created_at: T - m.m * MIN })), messages: []
+  };
+  D.briefs.forEach(b => { data.briefs[b.pid] = b.text; });
+  S.d = data; S.shift = 0; derive();
+  // patients already being handled (same as the SQL seed): acknowledged alerts for non-green, non-demo patients
+  S.d.patients.filter(p => p._risk.level !== 'green' && !p.hero).forEach((p, i) => {
+    data.alerts.push({ id: 900 + i, patient_id: p.id, level: p._risk.level, tier: p._risk.level === 'red' ? 4 : 3, reason: p._risk.reasons.slice(0, 2).join('; '), status: 'acknowledged', created_at: T - (60 + i * 25) * MIN, acknowledged_at: T - (50 + i * 25) * MIN, resolved_at: null });
+  });
+  S.phones = { patient: [], family: [], nurse: [], doctor: [] };
+  S.phones.patient.push({ side: 'them', text: 'Good morning Ramesh. Send me your sugar and BP whenever you check, as text, a voice note or a photo of the meter.', at: T - 6 * 60 * MIN });
+  derive();
+}
+
+/* ---------- data: live (Supabase REST, anon key, read only) ---------- */
+async function loadLive() {
+  const { url, key } = S.live; const H = { apikey: key, Authorization: 'Bearer ' + key };
+  const get = async (q) => { const r = await fetch(url.replace(/\/$/, '') + '/rest/v1/' + q, { headers: H }); if (!r.ok) throw new Error(q.split('?')[0] + ': ' + r.status); return r.json(); };
+  const since = new Date(Date.now() - 30 * DAY).toISOString();
+  const [team, pats, meds, rs, ds, als, brs, ms, meals] = await Promise.all([
+    get('care_team?select=*'), get('patients?select=*&order=id'), get('medications?select=*'),
+    get('readings?select=*&recorded_at=gte.' + since + '&order=recorded_at.desc&limit=2000'),
+    get('dose_logs?select=*&scheduled_for=gte.' + since + '&limit=3000'),
+    get('alerts?select=*&created_at=gte.' + since + '&order=created_at.desc&limit=500'),
+    get('ai_briefs?select=*&order=created_at.desc&limit=100'),
+    get('messages?select=*&order=created_at.desc&limit=200'), get('meal_logs?select=*&order=created_at.desc&limit=50')]);
+  const T = (x) => x ? new Date(x).getTime() : null;
+  const data = {
+    team, patients: pats.map(p => ({ ...p, hero: p.id === 1, next_followup: T(p.next_followup), meds_run_out_on: T(p.meds_run_out_on), meds: meds.filter(m => m.patient_id === p.id).map(m => ({ name: m.name, dose: m.dose, times: m.times })) })),
+    readings: rs.map(r => ({ ...r, recorded_at: T(r.recorded_at), glucose: r.glucose == null ? null : Number(r.glucose) })),
+    doses: ds.map(x => ({ patient_id: x.patient_id, scheduled_for: T(x.scheduled_for), status: x.status })),
+    alerts: als.map(a => ({ ...a, created_at: T(a.created_at), acknowledged_at: T(a.acknowledged_at), resolved_at: T(a.resolved_at) })),
+    briefs: {}, meals: meals.map(m => ({ ...m, created_at: T(m.created_at) })), messages: ms.map(m => ({ ...m, created_at: T(m.created_at) })).reverse()
+  };
+  brs.slice().reverse().forEach(b => { data.briefs[b.patient_id] = b.content; });
+  S.d = data; S.shift = 0; derive();
+}
+
+/* ---------- derived state (the same risk engine that runs inside n8n) ---------- */
+function derive() {
+  const d = S.d, now = nowMs();
+  d.patients.forEach(p => {
+    const rs = d.readings.filter(r => r.patient_id === p.id).sort((a, b) => b.recorded_at - a.recorded_at);
+    const ds = d.doses.filter(x => x.patient_id === p.id);
+    p._readings = rs; p._doses = ds;
+    p._risk = computeRisk({ readings: rs, doses: ds, now });
+    p._alerts = d.alerts.filter(a => a.patient_id === p.id).sort((a, b) => b.created_at - a.created_at);
+    p._active = p._alerts.filter(a => a.status === 'open' || a.status === 'acknowledged');
+    p._tier = p._active.reduce((m, a) => Math.max(m, a.tier), 0);
+    p._doctor = d.team.find(t => t.id === p.doctor_id); p._nurse = d.team.find(t => t.id === p.nurse_id);
+    p._gl = rs.find(r => r.glucose != null); p._bp = rs.find(r => r.systolic != null);
+  });
+}
+const sortedPatients = () => S.d.patients.slice().sort((a, b) => LVL[a._risk.level].ord - LVL[b._risk.level].ord || b._risk.score - a._risk.score);
+const selPatient = () => S.d.patients.find(p => p.id === S.sel) || S.d.patients[0];
+
+/* ---------- escalation ladder (signature element) ---------- */
+function ladder(p) {
+  const tier = p._tier, act = p._active.find(a => a.tier === tier);
+  const col = act ? (act.level === 'red' ? 'var(--crit)' : 'var(--warn)') : 'var(--good)';
+  const nodes = TIERS.map(t => {
+    const st = !tier ? 'idle' : t.n < tier ? 'done' : t.n === tier ? 'now' : 'next';
+    const inner = st === 'done' ? '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : t.n;
+    return `<li class="rung ${st}" style="--c:${col}"><span class="rc">${inner}</span><span class="rn">${t.name}</span><span class="rs">${t.sub}</span></li>`;
+  }).join('');
+  let line;
+  if (!tier) line = 'No active alert. Latest readings are inside the usual range.';
+  else {
+    const t = TIERS[tier - 1];
+    if (act.status === 'acknowledged') line = `${t.name} ${t.sub} acknowledged by the care team. Escalation clock paused.`;
+    else {
+      const sla = CARELOOP_CFG.sla[tier], left = sla ? Math.max(0, Math.round(sla - (nowMs() - act.created_at) / MIN)) : null;
+      line = left === null ? `${t.name} ${t.sub} sent. This is the top of the ladder.` : `${t.name} ${t.sub} sent. Moves to ${TIERS[tier].name.toLowerCase()} in ${left} min unless someone acknowledges.`;
+    }
+  }
+  return `<div class="ladder"><ol>${nodes}</ol><p class="lline">${esc(line)}</p></div>`;
+}
+
+/* ---------- charts (plain SVG, hover tooltips, table view) ---------- */
+const tipEl = () => $('#tip');
+function showTip(html, x, y) { const t = tipEl(); t.innerHTML = html; t.style.display = 'block'; const w = t.offsetWidth, h = t.offsetHeight; t.style.left = Math.min(innerWidth - w - 8, x + 14) + 'px'; t.style.top = Math.max(8, y - h - 10) + 'px'; }
+function hideTip() { tipEl().style.display = 'none'; }
+
+function lineChart(el, o) {
+  const W = Math.max(320, el.clientWidth || 640), H = o.h || 210, m = { l: 42, r: 74, t: 12, b: 26 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, x0 = o.t0, x1 = o.t1;
+  const X = t => m.l + (t - x0) / (x1 - x0) * iw, Y = v => m.t + ih - (v - o.ymin) / (o.ymax - o.ymin) * ih;
+  let bg = '', g = '', s = '';
+  if (o.band) bg += `<rect x="${m.l}" y="${Y(o.band.hi)}" width="${iw}" height="${Y(o.band.lo) - Y(o.band.hi)}" fill="var(--good)" opacity=".10"/><text x="${m.l + 6}" y="${Y(o.band.hi) + 13}" class="ax" fill="var(--good-ink)">${esc(o.band.label)}</text>`;
+  o.ticks.forEach(v => { g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" class="ax num">${v}</text>`; });
+  for (let k = 0; k <= 4; k++) { const t = x1 - k * 7 * DAY; if (t < x0) break; g += `<text x="${X(t)}" y="${H - 6}" text-anchor="${k === 0 ? 'end' : 'middle'}" class="ax">${fmtDate(t)}</text>`; }
+  (o.refs || []).forEach(r => { g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(r.v)}" y2="${Y(r.v)}" stroke="var(--axis)"/><text x="${W - m.r + 6}" y="${Y(r.v) + 4}" class="ax">${esc(r.label)}</text>`; });
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${m.t + ih}" y2="${m.t + ih}" stroke="var(--axis)"/>`;
+  const ends = [];
+  o.series.forEach(se => {
+    const pts = se.pts.filter(p => p[0] >= x0 && p[0] <= x1 + 60000).sort((a, b) => a[0] - b[0]);
+    if (!pts.length) return;
+    s += `<path d="${pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('')}" fill="none" stroke="${se.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const l = pts[pts.length - 1]; ends.push({ se, l, y: Y(l[1]) });
+  });
+  ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
+  ends.forEach(e => { s += `<circle cx="${X(e.l[0])}" cy="${Y(e.l[1])}" r="5" fill="${e.se.color}" stroke="var(--sheet)" stroke-width="2"/><text x="${X(e.l[0]) + 10}" y="${e.y + 4}" class="lb num">${e.l[1]}<tspan class="ax" dx="4">${esc(e.se.short || '')}</tspan></text>`; });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.label)}">${bg}${g}${s}<g class="xh" style="display:none"><line y1="${m.t}" y2="${m.t + ih}" stroke="var(--ink-2)"/></g><rect class="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg>`;
+  const svg = $('svg', el), xh = $('.xh', svg), hit = $('.hit', svg), line = $('.xh line', svg);
+  let marks = [];
+  const move = (ev) => {
+    const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) * (W / r.width), t = x0 + (mx - m.l) / iw * (x1 - x0);
+    let best = null; const rows = [];
+    o.series.forEach(se => { let n = null; se.pts.forEach(p => { if (p[0] >= x0 && (!n || Math.abs(p[0] - t) < Math.abs(n[0] - t))) n = p; }); if (n) { rows.push({ se, n }); if (!best || Math.abs(n[0] - t) < Math.abs(best - t)) best = n[0]; } });
+    if (best == null) return;
+    marks.forEach(c => c.remove()); marks = [];
+    line.setAttribute('x1', X(best)); line.setAttribute('x2', X(best)); xh.style.display = '';
+    const near = rows.filter(r => Math.abs(r.n[0] - best) < 12 * 3600000);
+    near.forEach(r => { const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); c.setAttribute('cx', X(r.n[0])); c.setAttribute('cy', Y(r.n[1])); c.setAttribute('r', 5); c.setAttribute('fill', r.se.color); c.setAttribute('stroke', 'var(--sheet)'); c.setAttribute('stroke-width', 2); xh.appendChild(c); marks.push(c); });
+    showTip(`<b>${fmtDate(best)}, ${fmtTime(best)}</b>` + near.map(r => `<br>${esc(r.se.name)}: <b class="num">${r.n[1]}</b> ${esc(o.unit)}`).join(''), ev.clientX, ev.clientY);
+  };
+  hit.addEventListener('pointermove', move); hit.addEventListener('pointerleave', () => { xh.style.display = 'none'; hideTip(); });
+}
+
+function startOfDay(t) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+function adherenceStrip(p) {
+  const today = startOfDay(nowMs()); let cols = '', taken = 0, missed = 0;
+  for (let d = 29; d >= 0; d--) {
+    const a = today - d * DAY, b = a + DAY;
+    const cell = (isAm) => {
+      const ds = p._doses.filter(x => x.scheduled_for >= a && x.scheduled_for < b && (new Date(x.scheduled_for).getHours() < 14) === isAm);
+      if (!ds.length) return '<i class="c none" title="No dose scheduled"></i>';
+      const miss = ds.filter(x => x.status === 'missed').length, tk = ds.filter(x => x.status === 'taken').length;
+      taken += tk; missed += miss;
+      const tip = `${fmtDate(a)} ${isAm ? 'morning' : 'evening'}: ${miss ? miss + ' missed' : tk ? 'all taken' : 'waiting'}`;
+      return miss ? `<i class="c miss" title="${tip}"></i>` : tk ? `<i class="c ok" title="${tip}"></i>` : `<i class="c wait" title="${tip}"></i>`;
+    };
+    cols += `<div class="col">${cell(true)}${cell(false)}</div>`;
+  }
+  const pct = taken + missed ? Math.round(100 * taken / (taken + missed)) : null;
+  return { html: `<div class="adh"><div class="rows"><span>Morning</span><span>Evening</span></div><div class="cols">${cols}</div></div><div class="legend"><span><i class="c ok"></i>Taken</span><span><i class="c miss"></i>Missed</span><span><i class="c none"></i>Nothing due</span><span class="ax">Last 30 days, oldest on the left</span></div>`, pct };
+}
+
+/* ---------- Today's round ---------- */
+function median(a) { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+function programmeStats() {
+  const d = S.d, now = nowMs(), pts = d.patients;
+  const week = d.doses.filter(x => now - x.scheduled_for <= 7 * DAY && x.status !== 'pending');
+  const adh7 = week.length ? Math.round(100 * week.filter(x => x.status === 'taken').length / week.length) : null;
+  const acks = d.alerts.filter(a => a.acknowledged_at && now - a.created_at <= 30 * DAY).map(a => (a.acknowledged_at - a.created_at) / MIN);
+  return { n: pts.length, red: pts.filter(p => p._risk.level === 'red').length, amber: pts.filter(p => p._risk.level === 'amber').length, open: d.alerts.filter(a => a.status === 'open').length, adh7, ack: median(acks) };
+}
+function renderRound() {
+  const st = programmeStats(), list = sortedPatients().filter(p => (S.filter === 'all' || p._risk.level === S.filter) && (!S.q || p.name.toLowerCase().includes(S.q.toLowerCase())));
+  const p = selPatient();
+  const tile = (l, v, sub) => `<div class="tile"><span class="tl">${l}</span><span class="tv num">${v}</span>${sub ? `<span class="ts">${sub}</span>` : ''}</div>`;
+  const rows = list.map(x => {
+    const reason = x._risk.reasons[0] || 'Readings in range';
+    return `<li><button class="prow ${x._risk.level} ${x.id === p.id ? 'sel' : ''}" data-pid="${x.id}"><span class="stripe"></span><span class="pmain"><span class="pname">${esc(x.name)}</span><span class="pmeta">${x.age}, ${esc(x.conditions.map(c => c.replace('Type 2 Diabetes', 'Diabetes').replace('Hypertension', 'BP')).join(' + '))}</span><span class="preason">${esc(reason)}</span></span><span class="pside">${badge(x._risk.level)}<span class="pvals num">${x._gl ? x._gl.glucose : '-'} mg/dL${x._bp ? ', ' + x._bp.systolic + '/' + x._bp.diastolic : ''}</span><span class="pago">${x._readings.length ? ago(x._readings[0].recorded_at) : 'no readings'}</span></span></button></li>`;
+  }).join('');
+  $('#view-round').innerHTML = `
+  <div class="strip">${tile('Patients enrolled', st.n)}${tile('Red alert', st.red, 'need a doctor')}${tile('Amber watch', st.amber, 'being monitored')}${tile('Open alerts', st.open, 'not yet acknowledged')}${tile('Medicines taken, 7 days', st.adh7 == null ? '-' : st.adh7 + '%')}${tile('Median time to acknowledge', st.ack == null ? '-' : Math.round(st.ack) + ' min', 'last 30 days')}</div>
+  <div class="round">
+    <aside class="plist" aria-label="Patients by risk">
+      <div class="ptools"><input id="q" type="search" placeholder="Search patients" value="${esc(S.q)}" aria-label="Search patients"><div class="chips" role="group" aria-label="Filter by risk">${['all', 'red', 'amber', 'green'].map(f => `<button class="chip ${S.filter === f ? 'on' : ''}" data-f="${f}">${f === 'all' ? 'All' : f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div></div>
+      <ul class="pl">${rows || '<li class="empty">No patients match. Clear the search or choose All.</li>'}</ul>
+    </aside>
+    <div class="detail" id="detail"></div>
+  </div>`;
+  $('#q').addEventListener('input', e => { S.q = e.target.value; renderRound(); const q = $('#q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); });
+  $$('.chip').forEach(b => b.onclick = () => { S.filter = b.dataset.f; renderRound(); });
+  $$('.prow').forEach(b => b.onclick = () => { S.sel = +b.dataset.pid; renderRound(); });
+  renderDetail(p);
+}
+
+function renderDetail(p) {
+  const now = nowMs(), r = p._risk, d = S.d;
+  const ad = adherenceStrip(p);
+  const reasons = r.reasons.length ? `<ul class="why">${r.reasons.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">Nothing is flagged. Readings, medicines and check-ins are all on track.</p>';
+  const alertsHtml = p._alerts.slice(0, 4).map(a => `<li class="al ${a.level}"><span>${ICON[a.level]}</span><span class="alt"><b>${TIERS[a.tier - 1].name} ${TIERS[a.tier - 1].sub}</b>, ${esc(a.reason || '')}<br><span class="muted">${ago(a.created_at)}, ${a.status === 'open' ? 'waiting for acknowledgement' : a.status === 'acknowledged' ? 'acknowledged' + (a.acknowledged_by ? ' by ' + esc(a.acknowledged_by) : '') : a.status}</span></span>${a.status === 'open' && S.mode === 'demo' ? `<button class="btn sm" data-ack="${a.id}">Acknowledge</button>` : ''}</li>`).join('') || '<li class="muted">No alerts yet.</li>';
+  const brief = d.briefs[p.id] ? `<p class="brief">${esc(d.briefs[p.id]).replace(/\n/g, '<br>')}</p>` : '<p class="muted">No brief yet. Workflow 4 writes one each morning at 07:30.</p>';
+  const meals = d.meals.filter(m => m.patient_id === p.id).slice(0, 2).map(m => `<li><b>${esc(m.description)}</b>${m.est_carbs_g ? ` <span class="muted num">about ${m.est_carbs_g} g carbs</span>` : ''}<br><span class="muted">${esc(m.tip || '')}</span></li>`).join('');
+  $('#detail').innerHTML = `
+  <header class="dh">
+    <div><h2>${esc(p.name)}</h2><p class="muted">${p.age}, ${esc(p.gender)}, ${esc(p.conditions.join(' and '))}</p>
+    <p class="muted">${esc(p._doctor ? p._doctor.name : '-')} · ${esc(p._nurse ? p._nurse.name : '-')} · Family: ${esc(p.family_name)} (${esc(p.family_relation.toLowerCase())})</p></div>
+    <div class="dscore">${badge(r.level)}<span class="num sc">Risk score <b>${r.score}</b> of 100</span></div>
+  </header>
+  <div class="facts">
+    <div><span class="fl">Last reading</span><span class="fv">${p._readings.length ? ago(p._readings[0].recorded_at) : 'none'}</span></div>
+    <div><span class="fl">Medicines taken, 30 days</span><span class="fv num">${ad.pct == null ? '-' : ad.pct + '%'}</span></div>
+    <div><span class="fl">Next visit</span><span class="fv">${p.next_followup ? inDays(p.next_followup) : '-'}</span></div>
+    <div><span class="fl">Medicines run out</span><span class="fv">${p.meds_run_out_on ? inDays(p.meds_run_out_on) : '-'}</span></div>
+  </div>
+  <div class="grid2">
+    <section class="card"><h3>Escalation ladder</h3>${ladder(p)}<ul class="als">${alertsHtml}</ul></section>
+    <section class="card"><h3>Why this score</h3>${reasons}<p class="muted small">Decision support only. The AI never changes a medicine; it alerts people.</p></section>
+  </div>
+  <section class="card"><div class="ch"><h3>Blood sugar, last 30 days</h3><button class="btn sm" data-tbl="gl">${S.table.gl ? 'Show chart' : 'Show table'}</button></div><div id="chGl" class="chart"></div></section>
+  <section class="card"><div class="ch"><h3>Blood pressure, last 30 days</h3><button class="btn sm" data-tbl="bp">${S.table.bp ? 'Show chart' : 'Show table'}</button></div><div class="legend lg"><span><i class="sw" style="background:var(--s1)"></i>Systolic, the top number</span><span><i class="sw" style="background:var(--s2)"></i>Diastolic, the bottom number</span></div><div id="chBp" class="chart"></div></section>
+  <section class="card"><h3>Medicines taken</h3>${ad.html}</section>
+  <div class="grid2">
+    <section class="card"><h3>Pre-visit brief for the doctor</h3>${brief}<p class="muted small">${S.mode === 'demo' ? 'Sample text from the demo data. In live mode, n8n workflow 4 writes this with Gemini from computed facts.' : 'Written by n8n workflow 4 with Gemini from computed facts.'}</p></section>
+    <section class="card"><h3>Meals shared by photo</h3>${meals ? `<ul class="meals">${meals}</ul>` : '<p class="muted">No meal photos yet.</p>'}</section>
+  </div>`;
+  const t1 = now, t0 = now - 30 * DAY;
+  const gp = p._readings.filter(x => x.glucose != null).map(x => [x.recorded_at, Number(x.glucose)]);
+  const gmax = Math.max(220, Math.ceil(Math.max(...gp.map(x => x[1]), 0) / 50) * 50);
+  const sp = p._readings.filter(x => x.systolic != null).map(x => [x.recorded_at, x.systolic]), dp = p._readings.filter(x => x.systolic != null).map(x => [x.recorded_at, x.diastolic]);
+  const tbl = (rows, head) => `<div class="tblw"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td class="num">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  if (S.table.gl) $('#chGl').innerHTML = tbl(p._readings.filter(x => x.glucose != null).slice(0, 14).map(x => [fmtDate(x.recorded_at) + ' ' + fmtTime(x.recorded_at), x.glucose, (x.glucose_context || '').replace('_', ' '), x.source]), ['When', 'mg/dL', 'Context', 'Logged by']);
+  else if (!gp.length) $('#chGl').innerHTML = '<p class="muted pad">No blood sugar readings in the last 30 days.</p>';
+  else lineChart($('#chGl'), { t0, t1, ymin: 40, ymax: gmax, ticks: [50, 100, 150, 200, 250, 300, 350].filter(v => v <= gmax), band: { lo: 70, hi: 180, label: 'Usual range 70 to 180' }, series: [{ name: 'Blood sugar', short: 'mg/dL', color: 'var(--s1)', pts: gp }], unit: 'mg/dL', label: 'Blood sugar over 30 days' });
+  if (S.table.bp) $('#chBp').innerHTML = tbl(p._readings.filter(x => x.systolic != null).slice(0, 14).map(x => [fmtDate(x.recorded_at) + ' ' + fmtTime(x.recorded_at), x.systolic, x.diastolic, x.pulse == null ? '-' : x.pulse]), ['When', 'Systolic', 'Diastolic', 'Pulse']);
+  else if (!sp.length) $('#chBp').innerHTML = '<p class="muted pad">No blood pressure readings in the last 30 days.</p>';
+  else {
+    lineChart($('#chBp'), { t0, t1, ymin: 50, ymax: 200, ticks: [60, 100, 140, 180], refs: [{ v: 140, label: '140 upper' }, { v: 90, label: '90 lower' }], series: [{ name: 'Systolic', short: 'top', color: 'var(--s1)', pts: sp }, { name: 'Diastolic', short: 'bottom', color: 'var(--s2)', pts: dp }], unit: 'mmHg', label: 'Blood pressure over 30 days' });
+  }
+  $$('[data-tbl]').forEach(b => b.onclick = () => { S.table[b.dataset.tbl] = !S.table[b.dataset.tbl]; renderDetail(p); });
+  $$('[data-ack]').forEach(b => b.onclick = () => { simAckAlert(+b.dataset.ack); });
+}
+
+/* ---------- simulation: the same risk engine that n8n runs, driving four phones ---------- */
+const later = (ms, fn) => setTimeout(fn, ms);
+function phoneAdd(who, m) { S.phones[who].push({ at: nowMs(), ...m }); }
+function simParse(text) {
+  const all = text.toLowerCase(); let glucose = null, sys = null, dia = null, ctx = null;
+  const g = all.match(/(?:sugar|glucose|bs|fbs|ppbs|gluco)\D{0,14}(\d{2,3})(?!\s*\/)/); if (g) glucose = +g[1];
+  const b = all.match(/(\d{2,3})\s*[\/\-]\s*(\d{2,3})/); if (b) { sys = +b[1]; dia = +b[2]; }
+  if (glucose != null) ctx = /fasting|morning/.test(all) ? 'fasting' : /after|post|lunch|dinner|meal/.test(all) ? 'post_meal' : 'random';
+  const f = findSymptoms(all), symptoms = f.red.concat(f.mild);
+  const meal = /^meal:/i.test(text) ? text.replace(/^meal:\s*/i, '') : null;
+  const dose = !glucose && !sys && !meal && /^(taken|took|done|yes)\b/.test(all);
+  return { glucose, sys, dia, ctx, symptoms, meal, dose };
+}
+const FAKE = { patient: '1', family: '2', nurse: '3', doctor: '4' };
+function simPatientMessage(kind, text, label, meta) {
+  if (S.mode !== 'demo') return;
+  const p = S.d.patients.find(x => x.id === 1); const first = 'Ramesh';
+  phoneAdd('patient', { side: 'me', kind, text: label || text, meta });
+  renderPhones();
+  later(900, () => {
+    const ai = simParse(text), nowT = nowMs();
+    if (ai.meal) {
+      S.d.meals.unshift({ patient_id: 1, description: ai.meal, est_carbs_g: 95, tip: 'This is carb-heavy. Consider a smaller rice portion and more dal and vegetables next time.', created_at: nowT });
+      phoneAdd('patient', { side: 'them', text: `Meal noted: ${ai.meal} (about 95 g carbs).\nTry a smaller portion of rice and add vegetables.\n(General tip only. Follow your doctor's diet plan.)` });
+    } else if (ai.dose) {
+      S.d.doses.forEach(x => { if (x.patient_id === 1 && x.status === 'pending') x.status = 'taken'; });
+      phoneAdd('patient', { side: 'them', text: `Thank you ${first}, marked as taken. Keep it up!` });
+    } else if (ai.glucose != null || ai.sys != null || ai.symptoms.length) {
+      S.d.readings.push({ patient_id: 1, recorded_at: nowT, glucose: ai.glucose, glucose_context: ai.ctx, systolic: ai.sys, diastolic: ai.dia, pulse: null, symptoms: ai.symptoms.join(', ') || null, source: kind === 'voice' ? 'voice' : kind === 'photo' ? 'photo' : 'text' });
+      derive();
+      const risk = p._risk;
+      const plan = planEscalation({ patient: { ...p, telegram_chat_id: FAKE.patient, family_chat_id: FAKE.family }, team: { doctor: { telegram_chat_id: FAKE.doctor }, nurse: { telegram_chat_id: FAKE.nurse } }, risk, openAlerts: p._active, now: nowT });
+      if (plan.alert) S.d.alerts.push({ id: S.nextId++, patient_id: 1, ...plan.alert, status: 'open', created_at: nowT, acknowledged_at: null });
+      S.d.alerts.forEach(a => { if (plan.resolveIds.includes(a.id)) { a.status = 'resolved'; a.resolved_at = nowT; } if (plan.escalateIds.includes(a.id)) a.status = 'escalated'; });
+      const bits = []; if (ai.glucose != null) bits.push(`sugar ${ai.glucose} mg/dL${ai.ctx === 'fasting' ? ' (fasting)' : ai.ctx === 'post_meal' ? ' (after a meal)' : ''}`); if (ai.sys != null) bits.push(`BP ${ai.sys}/${ai.dia}`); if (ai.symptoms.length) bits.push('symptoms: ' + ai.symptoms.join(', '));
+      const safety = plan.notifications.find(n => n.to === 'patient');
+      phoneAdd('patient', { side: 'them', text: `Logged: ${bits.join(', ')}.` + (safety ? '\n\n' + safety.text : risk.level === 'green' ? ` That looks fine, thank you for keeping up the routine, ${first}.` : '') });
+      later(700, () => { plan.notifications.filter(n => n.to !== 'patient').forEach(n => phoneAdd(n.to, { side: 'them', text: n.text })); derive(); renderAll(); });
+    } else phoneAdd('patient', { side: 'them', text: `Hi ${first}! You can send me your sugar or BP as text, a voice note or a photo of the meter, a photo of your meal, or tell me how you feel.` });
+    derive(); renderAll();
+  });
+}
+function simAck(who) {
+  if (S.mode !== 'demo') return;
+  const staff = S.d.team.find(t => t.role === (who === 'nurse' ? 'nurse' : 'doctor') && t.id === (who === 'nurse' ? 2 : 1));
+  phoneAdd(who, { side: 'me', text: 'ack' }); renderPhones();
+  later(600, () => {
+    const mine = S.d.alerts.filter(a => a.status === 'open' && a.patient_id === 1);
+    mine.forEach(a => { a.status = 'acknowledged'; a.acknowledged_at = nowMs(); a.acknowledged_by = staff.name; });
+    phoneAdd(who, { side: 'them', text: mine.length ? `Thanks ${staff.name}. Acknowledged ${mine.length} alert${mine.length > 1 ? 's' : ''} for Ramesh Iyer. The escalation timer is paused.` : `Thanks ${staff.name}. There are no open alerts waiting for you right now.` });
+    derive(); renderAll();
+  });
+}
+function simAckAlert(id) { const a = S.d.alerts.find(x => x.id === id); if (!a) return; a.status = 'acknowledged'; a.acknowledged_at = nowMs(); a.acknowledged_by = 'Dashboard'; derive(); renderAll(); }
+function simFastForward(min) {
+  if (S.mode !== 'demo') return;
+  S.shift += min; derive();
+  ['patient', 'family', 'nurse', 'doctor'].forEach(w => phoneAdd(w, { side: 'sys', text: min + ' minutes later' }));
+  const pb = {}, tb = {}; S.d.patients.forEach(p => { pb[p.id] = { id: p.id, name: p.name, family_chat_id: FAKE.family }; tb[p.id] = { doctor: { telegram_chat_id: FAKE.doctor }, nurse: { telegram_chat_id: FAKE.nurse } }; });
+  const nxt = nextEscalations({ openAlerts: S.d.alerts.filter(a => a.status === 'open'), patientsById: pb, teamByPatient: tb, now: nowMs() });
+  nxt.forEach(e => {
+    const old = S.d.alerts.find(a => a.id === e.fromId); if (old) old.status = 'escalated';
+    S.d.alerts.push({ id: S.nextId++, ...e.newAlert, status: 'open', created_at: nowMs(), acknowledged_at: null });
+    if (e.newAlert.patient_id === 1) e.notifications.forEach(n => phoneAdd(n.to, { side: 'them', text: n.text }));
+  });
+  derive(); renderAll();
+}
+function simReset() { loadDemo(); renderAll(); }
+
+/* ---------- Live phones ---------- */
+const WAVE = '<svg class="wave" width="96" height="20" viewBox="0 0 96 20" aria-hidden="true">' + Array.from({ length: 24 }, (_, i) => { const h = 4 + Math.abs(Math.sin(i * 1.7) * 11) + (i % 3); return `<rect x="${i * 4}" y="${10 - h / 2}" width="2.4" height="${h}" rx="1.2" fill="currentColor"/>`; }).join('') + '</svg>';
+function photoArt(meta) {
+  if (!meta) return '';
+  if (meta.type === 'glucometer') return `<svg class="pic" viewBox="0 0 120 80" role="img" aria-label="Photo of a glucometer showing ${meta.v}"><rect x="30" y="4" width="60" height="72" rx="10" fill="#2a3a46"/><rect x="38" y="12" width="44" height="26" rx="4" fill="#c7e3c0"/><text x="60" y="31" text-anchor="middle" font-size="16" font-weight="700" fill="#1c2b1a">${meta.v}</text><text x="60" y="36" text-anchor="middle" font-size="5" fill="#1c2b1a">mg/dL</text><circle cx="60" cy="56" r="8" fill="#3d5160"/></svg>`;
+  if (meta.type === 'bp') return `<svg class="pic" viewBox="0 0 120 80" role="img" aria-label="Photo of a blood pressure monitor showing ${meta.v}"><rect x="22" y="6" width="76" height="68" rx="10" fill="#2a3a46"/><rect x="30" y="14" width="60" height="40" rx="4" fill="#d4e2ee"/><text x="60" y="32" text-anchor="middle" font-size="15" font-weight="700" fill="#14212c">${meta.v.split('/')[0]}</text><text x="60" y="48" text-anchor="middle" font-size="15" font-weight="700" fill="#14212c">${meta.v.split('/')[1]}</text><circle cx="60" cy="64" r="5" fill="#3d5160"/></svg>`;
+  return '<svg class="pic" viewBox="0 0 120 80" role="img" aria-label="Photo of a plate of rice, dal and potato fry"><rect width="120" height="80" fill="#e9dfcf"/><circle cx="60" cy="40" r="32" fill="#fbfaf7" stroke="#d6cdbd" stroke-width="2"/><path d="M38 40a22 22 0 0 1 22-22v22z" fill="#f4efe3"/><path d="M60 18a22 22 0 0 1 22 22H60z" fill="#d9a441"/><path d="M38 40a22 22 0 0 0 22 22V40z" fill="#c9893b"/><circle cx="74" cy="54" r="8" fill="#e8c36a"/></svg>';
+}
+function bubbles(arr) {
+  return arr.map(m => m.side === 'sys' ? `<div class="sysmsg">${esc(m.text)}</div>` :
+    `<div class="b ${m.side}">${m.kind === 'voice' ? `<span class="vn">${WAVE}<span class="vl">Voice note, 0:07</span></span>` : ''}${m.kind === 'photo' ? photoArt(m.meta) : ''}<span class="bt">${esc(m.text)}</span><time>${fmtTime(m.at)}</time></div>`).join('');
+}
+function liveLogs() {
+  const out = { patient: [], family: [], nurse: [], doctor: [] };
+  S.d.messages.filter(m => m.patient_id === 1).forEach(m => {
+    if (m.direction === 'in') { out.patient.push({ side: 'me', kind: m.kind === 'voice' ? 'voice' : m.kind === 'photo' ? 'photo' : 'text', text: m.content, at: m.created_at }); return; }
+    const mm = /^\[to (\w+)\]\s*([\s\S]*)$/.exec(m.content || ''); const who = mm ? mm[1] : 'patient', txt = mm ? mm[2] : m.content;
+    if (out[who]) out[who].push({ side: 'them', text: txt, at: m.created_at });
+  });
+  return out;
+}
+function renderPhones() {
+  const live = S.mode === 'live', logs = live ? liveLogs() : S.phones, p = S.d.patients.find(x => x.id === 1);
+  const phone = (id, name, role, extra) => `<div class="phone" aria-label="${esc(name)} phone"><div class="ph"><span class="av">${esc(name[0])}</span><span><b>${esc(name)}</b><br><small>${esc(role)}</small></span></div><div class="msgs" id="m-${id}">${bubbles(logs[id])}${logs[id].length ? '' : '<p class="muted pad">No messages yet.</p>'}</div><div class="comp">${extra}</div></div>`;
+  const chips = [['voice', 'Voice note: sugar after dinner', 'sugar 238 after dinner and feeling a bit dizzy', null], ['photo', 'Photo: glucometer 142', 'sugar 142 fasting', { type: 'glucometer', v: 142 }], ['photo', 'Photo: BP monitor 150/96', 'bp 150/96', { type: 'bp', v: '150/96' }], ['photo', 'Photo: lunch plate', 'meal: white rice, dal and potato fry', { type: 'meal' }], ['voice', 'Voice note: chest heaviness', 'my BP is 188/118 and sugar 260 after lunch, I have chest heaviness', null], ['text', 'Text: back in range', 'sugar 118 fasting, bp 124/80', null], ['text', 'Text: taken', 'taken', null]];
+  const disabled = live ? 'disabled' : '';
+  const patExtra = live ? '<p class="muted small pad">Live mode: send the message from your own Telegram chat. It appears here within seconds.</p>' : `<div class="qc">${chips.map((c, i) => `<button class="chip" data-chip="${i}">${esc(c[1])}</button>`).join('')}</div><form class="cf" id="msgForm"><input id="msgIn" placeholder="Type a message" aria-label="Message to CareLoop" autocomplete="off"><button class="btn pri sm" type="submit">Send</button></form>`;
+  const staffExtra = (w) => live ? '<p class="muted small pad">Replies are sent from Telegram.</p>' : `<div class="qc"><button class="chip" data-ack="${w}">Reply "ack"</button></div>`;
+  const hero = S.d.patients.find(x => x.id === 1);
+  $('#view-phones').innerHTML = `
+  <div class="phones-top">
+    <div><h2>${live ? 'Live conversations' : 'Four phones, one patient'}</h2><p class="muted">${live ? 'These are the real messages stored in your Supabase project.' : 'Send Ramesh\'s messages from the left phone and watch the family, nurse and doctor phones react. The alerts come from the same risk engine that n8n runs.'}</p></div>
+    <div class="pc"><button class="btn" id="ff" ${disabled}>Skip ahead 31 minutes</button><button class="btn" id="rs" ${disabled}>Reset demo</button></div>
+  </div>
+  <section class="card">${ladder(hero)}${badge(hero._risk.level)} <span class="muted num">Risk score ${hero._risk.score}</span></section>
+  <div class="phones">${phone('patient', 'Ramesh Iyer', 'Patient, 58', patExtra)}${phone('family', 'Priya Iyer', 'Daughter, family caregiver', live ? '<p class="muted small pad">Alerts to family appear here.</p>' : '<p class="muted small pad">Receives alerts from tier 2.</p>')}${phone('nurse', 'Nurse Kavita Menon', 'Care team', staffExtra('nurse'))}${phone('doctor', 'Dr. Ananya Rao', 'Care team', staffExtra('doctor'))}</div>`;
+  $$('.msgs').forEach(e => { e.scrollTop = e.scrollHeight; });
+  if (!live) {
+    $$('[data-chip]').forEach(b => b.onclick = () => { const c = chips[+b.dataset.chip]; simPatientMessage(c[0], c[2], c[0] === 'voice' ? 'Transcribed: ' + c[2] : c[0] === 'photo' ? (c[3].type === 'meal' ? 'Photo of lunch' : 'Photo of the ' + (c[3].type === 'bp' ? 'BP monitor' : 'glucometer')) : c[2], c[3]); });
+    $('#msgForm').onsubmit = (e) => { e.preventDefault(); const v = $('#msgIn').value.trim(); if (v) simPatientMessage('text', v, v); };
+    $$('[data-ack]').forEach(b => { if (b.closest('.phone')) b.onclick = () => simAck(b.dataset.ack); });
+    $('#ff').onclick = () => simFastForward(31); $('#rs').onclick = simReset;
+  }
+}
+
+/* ---------- Hospital impact ---------- */
+const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
+function dailyAdherence() {
+  const d = S.d, today = startOfDay(nowMs()), out = [];
+  for (let k = 29; k >= 0; k--) {
+    const a = today - k * DAY, b = a + DAY;
+    const ds = d.doses.filter(x => x.scheduled_for >= a && x.scheduled_for < b && x.status !== 'pending');
+    if (ds.length >= 5) out.push([a + 12 * 3600000, Math.round(100 * ds.filter(x => x.status === 'taken').length / ds.length)]);
+  }
+  return out;
+}
+function weeklyAlerts() {
+  const now = nowMs(), weeks = [];
+  for (let w = 3; w >= 0; w--) {
+    const hi = now - w * 7 * DAY, lo = hi - 7 * DAY;
+    const al = S.d.alerts.filter(a => a.created_at >= lo && a.created_at < hi);
+    weeks.push({ label: fmtDate(lo) + ' to ' + fmtDate(hi - 1), red: al.filter(a => a.level === 'red').length, amber: al.filter(a => a.level === 'amber').length });
+  }
+  return weeks;
+}
+function barChart(el, weeks) {
+  const W = Math.max(320, el.clientWidth || 520), H = 220, m = { l: 34, r: 12, t: 24, b: 40 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const mx = Math.max(4, ...weeks.map(w => w.red + w.amber)), top = Math.ceil(mx / 4) * 4, Y = v => m.t + ih - v / top * ih, bw = Math.min(70, iw / weeks.length * .56), gap = iw / weeks.length;
+  let g = '', s = '';
+  for (let v = 0; v <= top; v += top / 4) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v ? 'var(--grid)' : 'var(--axis)'}"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end" class="ax num">${v}</text>`;
+  weeks.forEach((w, i) => {
+    const x = m.l + gap * i + (gap - bw) / 2, hA = w.amber / top * ih, hR = w.red / top * ih;
+    s += `<g class="bar" data-i="${i}">`;
+    if (w.amber) s += `<rect x="${x}" y="${Y(w.amber)}" width="${bw}" height="${Math.max(0, hA - (w.red ? 2 : 0))}" rx="4" fill="var(--warn)"/>`;
+    if (w.red) s += `<rect x="${x}" y="${Y(w.amber + w.red)}" width="${bw}" height="${Math.max(0, hR)}" rx="4" fill="var(--crit)"/>`;
+    s += `<rect x="${m.l + gap * i}" y="${m.t}" width="${gap}" height="${ih}" fill="transparent"/><text x="${x + bw / 2}" y="${Y(w.amber + w.red) - 5}" text-anchor="middle" class="lb num">${w.red + w.amber || ''}</text><text x="${x + bw / 2}" y="${H - 20}" text-anchor="middle" class="ax">${esc(w.label.split(' to ')[0])}</text><text x="${x + bw / 2}" y="${H - 7}" text-anchor="middle" class="ax">week starting</text></g>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Alerts raised per week, split into red and amber">${g}${s}</svg>`;
+  $$('.bar', el).forEach(b => { const w = weeks[+b.dataset.i]; b.addEventListener('pointermove', ev => showTip(`<b>${esc(w.label)}</b><br>Red: <b class="num">${w.red}</b><br>Amber: <b class="num">${w.amber}</b>`, ev.clientX, ev.clientY)); b.addEventListener('pointerleave', hideTip); });
+}
+function roiCalc() {
+  const r = S.roi, N = r.n, adm = N * r.base / 100, avoided = adm * r.red / 100, saveAdm = avoided * r.cost, saveTime = N * r.per * r.auto / 100, run = N * r.plat, net = saveAdm + saveTime - run;
+  const be = r.base * r.cost ? Math.max(0, (r.plat - r.per * r.auto / 100) / (r.base / 100 * r.cost) * 100) : 0;
+  return { adm, avoided, saveAdm, saveTime, run, net, be, roi: run ? net / run : 0 };
+}
+function renderImpact() {
+  const d = S.d, st = programmeStats(), now = nowMs();
+  const rd30 = d.readings.filter(x => now - x.recorded_at <= 30 * DAY).length, al30 = d.alerts.filter(a => now - a.created_at <= 30 * DAY).length;
+  const adh = dailyAdherence(), wk = weeklyAlerts();
+  const tile = (l, v, sub) => `<div class="tile"><span class="tl">${l}</span><span class="tv num">${v}</span>${sub ? `<span class="ts">${sub}</span>` : ''}</div>`;
+  const R = S.roi, o = roiCalc();
+  const fld = (k, label, unit, step, hint) => `<label class="fld"><span>${label}</span><span class="inp"><input type="number" data-roi="${k}" value="${R[k]}" min="0" step="${step}" inputmode="decimal"><em>${unit}</em></span>${hint ? `<small class="muted">${hint}</small>` : ''}</label>`;
+  $('#view-impact').innerHTML = `
+  <div class="vh"><h2>What CareLoop changes for a hospital</h2><p class="muted">${S.mode === 'demo' ? 'Figures below are computed from the 12 simulated patients in this demo.' : 'Figures below are computed from your live Supabase data.'}</p></div>
+  <div class="strip">${tile('Patients monitored', st.n)}${tile('Readings logged by chat, 30 days', rd30, 'no app, no login')}${tile('Alerts raised, 30 days', al30)}${tile('Medicines taken, 7 days', st.adh7 == null ? '-' : st.adh7 + '%')}${tile('Median time to acknowledge', st.ack == null ? '-' : Math.round(st.ack) + ' min', 'from alert to a person')}</div>
+  <div class="grid2">
+    <section class="card"><div class="ch"><h3>Medicines taken each day, all patients</h3><button class="btn sm" data-tbl="adh">${S.table.adh ? 'Show chart' : 'Show table'}</button></div><div id="chAdh" class="chart"></div></section>
+    <section class="card"><div class="ch"><h3>Alerts raised per week</h3><button class="btn sm" data-tbl="wk">${S.table.wk ? 'Show chart' : 'Show table'}</button></div><div class="legend lg"><span><i class="sw" style="background:var(--crit)"></i>Red, needs a doctor</span><span><i class="sw" style="background:var(--warn)"></i>Amber, being watched</span></div><div id="chWk" class="chart"></div></section>
+  </div>
+  <section class="card roi">
+    <div class="ch"><div><h3>Does it pay for itself? Try your own numbers</h3><p class="muted small">Illustrative assumptions, not measured results. Change any value and the answer updates. Replace them with your hospital's figures.</p></div></div>
+    <div class="roi-g">
+      <div class="roi-in">
+        ${fld('n', 'Patients enrolled', 'patients', 50)}
+        ${fld('base', 'Share with a preventable admission each year', '%', 1, 'Complications such as very high sugar or BP')}
+        ${fld('red', 'Admissions CareLoop prevents', '%', 1, 'Assumption to test, not a promise')}
+        ${fld('cost', 'Cost of one admission', '₹', 1000)}
+        ${fld('per', 'Staff time spent on manual follow-up calls', '₹ per patient a year', 10)}
+        ${fld('auto', 'Share of that work CareLoop takes over', '%', 5)}
+        ${fld('plat', 'Running cost of CareLoop', '₹ per patient a year', 10, 'Hosting, messaging and AI calls')}
+      </div>
+      <div class="roi-out" aria-live="polite">
+        <div class="big"><span class="num">${inr(o.net)}</span><span>net benefit a year</span></div>
+        <dl>
+          <div><dt>Admissions avoided</dt><dd class="num">${o.avoided.toFixed(1)} of ${o.adm.toFixed(0)}</dd></div>
+          <div><dt>Admission cost saved</dt><dd class="num">${inr(o.saveAdm)}</dd></div>
+          <div><dt>Staff time freed</dt><dd class="num">${inr(o.saveTime)}</dd></div>
+          <div><dt>Running cost</dt><dd class="num">- ${inr(o.run)}</dd></div>
+          <div><dt>Return on every rupee spent</dt><dd class="num">${o.run ? (o.roi >= 0 ? o.roi.toFixed(1) + ' times' : 'negative') : '-'}</dd></div>
+        </dl>
+        <p class="be">${o.be <= 0 ? 'Staff time saved alone covers the running cost, even if no admission is prevented.' : `Break-even: CareLoop pays for itself if it prevents just <b class="num">${o.be.toFixed(1)}%</b> of preventable admissions.`}</p>
+      </div>
+    </div>
+  </section>`;
+  const tb = (rows, head) => `<div class="tblw"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td class="num">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  if (S.table.adh) $('#chAdh').innerHTML = tb(adh.slice(-14).reverse().map(p => [fmtDate(p[0]), p[1] + '%']), ['Day', 'Doses taken']);
+  else if (adh.length < 2) $('#chAdh').innerHTML = '<p class="muted pad">Not enough dose history yet.</p>';
+  else { const lo = Math.max(0, Math.floor((Math.min(...adh.map(p => p[1])) - 5) / 10) * 10); lineChart($('#chAdh'), { t0: now - 30 * DAY, t1: now, ymin: lo, ymax: 100, ticks: [lo, lo + (100 - lo) / 2, 100].map(Math.round), series: [{ name: 'Doses taken', short: '%', color: 'var(--s1)', pts: adh }], unit: '% of doses', label: 'Share of scheduled doses taken each day', h: 220 }); }
+  if (S.table.wk) $('#chWk').innerHTML = tb(wk.map(w => [w.label, w.red, w.amber]), ['Week', 'Red', 'Amber']);
+  else barChart($('#chWk'), wk);
+  $$('[data-tbl]').forEach(b => b.onclick = () => { S.table[b.dataset.tbl] = !S.table[b.dataset.tbl]; renderImpact(); });
+  $$('[data-roi]').forEach(i => i.addEventListener('input', () => { const v = parseFloat(i.value); S.roi[i.dataset.roi] = isFinite(v) ? Math.max(0, v) : 0; updRoi(); }));
+}
+function updRoi() {
+  const o = roiCalc(), out = $('.roi-out'); if (!out) return;
+  out.querySelector('.big .num').textContent = inr(o.net);
+  const dd = out.querySelectorAll('dd'); dd[0].textContent = o.avoided.toFixed(1) + ' of ' + o.adm.toFixed(0); dd[1].textContent = inr(o.saveAdm); dd[2].textContent = inr(o.saveTime); dd[3].textContent = '- ' + inr(o.run); dd[4].textContent = o.run ? (o.roi >= 0 ? o.roi.toFixed(1) + ' times' : 'negative') : '-';
+  out.querySelector('.be').innerHTML = o.be <= 0 ? 'Staff time saved alone covers the running cost, even if no admission is prevented.' : `Break-even: CareLoop pays for itself if it prevents just <b class="num">${o.be.toFixed(1)}%</b> of preventable admissions.`;
+}
+
+/* ---------- How it works ---------- */
+function renderHow() {
+  const step = (t, s, c) => `<div class="node ${c || ''}"><b>${t}</b><span>${s}</span></div>`;
+  $('#view-how').innerHTML = `
+  <div class="vh"><h2>How CareLoop works</h2><p class="muted">A chat-based follow-up service for people with diabetes and high blood pressure, built on free tools.</p></div>
+  <section class="card"><h3>The problem</h3>
+    <div class="facts3">
+      <div><span class="big2 num">101 million</span><p>people in India live with diabetes, and about 315 million have high blood pressure (ICMR-INDIAB study, 2023).</p></div>
+      <div><span class="big2 num">About half</span><p>of patients with long-term illnesses do not take their medicines as prescribed in developed countries, and fewer still in developing ones (WHO).</p></div>
+      <div><span class="big2">Months</span><p>pass between hospital visits. A bad week of sugar or pressure goes unseen until it becomes an emergency admission.</p></div>
+    </div>
+    <p class="muted small">Hospitals cannot phone every patient each day, and patients will not install another app. They already use a chat app.</p>
+  </section>
+  <section class="card"><h3>What happens to one message</h3>
+    <div class="flow">
+      ${step('Patient', 'Sends a voice note, a meter photo or text on Telegram', 'in')}<i class="arr" aria-hidden="true"></i>
+      ${step('Channel adapter', 'n8n workflow 1A collects the message, WhatsApp can replace it later')}<i class="arr" aria-hidden="true"></i>
+      ${step('Perceive', 'Gemini reads the voice or photo and returns sugar, BP and symptoms')}<i class="arr" aria-hidden="true"></i>
+      ${step('Decide', 'Risk engine scores the patient green, amber or red from readings, missed doses and silence')}<i class="arr" aria-hidden="true"></i>
+      ${step('Act', 'Replies to the patient, saves to Supabase, alerts the right person', 'out')}
+    </div>
+    <div class="flow2">
+      <div class="node"><b>Workflow 2, every 5 minutes</b><span>Sends medicine reminders on time.</span></div>
+      <div class="node"><b>Workflow 3, every 2 minutes</b><span>Marks missed doses and climbs the escalation ladder when nobody responds.</span></div>
+      <div class="node"><b>Workflow 4, 07:30 daily</b><span>Writes a pre-visit brief for each doctor and a weekly family digest.</span></div>
+    </div>
+  </section>
+  <section class="card"><h3>The escalation ladder</h3>
+    <div class="ladder big"><ol>${TIERS.map((t, i) => `<li class="rung ${i < 2 ? 'done' : i === 2 ? 'now' : 'next'}" style="--c:var(--warn)"><span class="rc">${i < 2 ? '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 7.4l2.6 2.6L11 4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : t.n}</span><span class="rn">${t.name}</span><span class="rs">${t.sub}</span></li>`).join('')}</ol></div>
+    <p class="muted">Each step waits for a reply: 30 minutes for the patient and family, 60 for the nurse, 15 for the doctor. When a nurse or doctor replies "ack", the clock stops. A dangerous reading such as pressure of 180/120 or higher, sugar under 54, or chest pain skips straight to the top.</p>
+  </section>
+  <div class="grid2">
+    <section class="card"><h3>Tools, all free to use</h3>
+      <table class="plain"><tbody>
+        <tr><th>n8n</th><td>Runs the five workflows and the logic between steps</td></tr>
+        <tr><th>Gemini API</th><td>Understands voice notes and photos, writes briefs and digests</td></tr>
+        <tr><th>Supabase</th><td>Database for patients, readings, alerts and messages</td></tr>
+        <tr><th>Telegram bot</th><td>The chat channel for patients, families and staff</td></tr>
+        <tr><th>This dashboard</th><td>One page for the care team, reading the same database</td></tr>
+      </tbody></table></section>
+    <section class="card"><h3>Safety guardrails</h3>
+      <ul class="why">
+        <li>Decision support only. It never diagnoses and never changes a medicine.</li>
+        <li>Red-flag words and extreme readings are caught by fixed rules, not left to the AI.</li>
+        <li>Photos that cannot be read clearly are sent back with a request to retake them.</li>
+        <li>Thresholds and message templates must be approved by the treating clinicians before real use.</li>
+        <li>Patients give consent first, and data access is limited by database row rules.</li>
+      </ul></section>
+  </div>
+  <section class="card"><h3>Sources</h3>
+    <ul class="why src">
+      <li><a href="https://www.zeebiz.com/india/news-icmr-says-100-million-plus-in-india-now-diabetic-315-million-suffer-from-hypertension-check-key-symptoms-that-you-must-not-ignore-239447" target="_blank" rel="noopener">ICMR-INDIAB survey of 113,043 adults, reported from The Lancet Diabetes and Endocrinology, 2023</a></li>
+      <li><a href="https://www.who.int/news/item/01-07-2003-failure-to-take-prescribed-medicine-for-chronic-diseases-is-a-massive-world-wide-problem" target="_blank" rel="noopener">WHO, Adherence to long-term therapies: evidence for action, 2003</a></li>
+    </ul>
+    <p class="muted small">All patients, readings and alerts shown in the demo are simulated. No real patient data is used.</p>
+  </section>`;
+}
+
+/* ---------- routing, theme, modes, boot ---------- */
+const VIEWS = { round: renderRound, phones: renderPhones, impact: renderImpact, how: renderHow };
+function renderAll() { VIEWS[S.view](); }
+function setView(v, push) {
+  if (!VIEWS[v]) v = 'round'; S.view = v;
+  $$('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === v)));
+  $$('.view').forEach(e => e.classList.toggle('on', e.id === 'view-' + v));
+  if (push !== false && location.hash !== '#' + v) { try { history.replaceState(null, '', '#' + v); } catch (e) { } }
+  hideTip(); renderAll();
+}
+function setMode(m) {
+  S.mode = m;
+  $('#modeDemo').setAttribute('aria-pressed', String(m === 'demo')); $('#modeLive').setAttribute('aria-pressed', String(m === 'live'));
+  $('#modeText').textContent = m === 'demo' ? 'Simulated data' : 'Live data, refreshing every 6 s'; $('#modeDot').className = 'dot' + (m === 'live' ? ' live' : '');
+}
+async function goLive() {
+  const url = $('#sbUrl').value.trim(), key = $('#sbKey').value.trim(), err = $('#liveErr'); err.textContent = '';
+  if (!/^https:\/\/.+/.test(url) || key.length < 20) { err.textContent = 'Enter the project URL (starts with https://) and the anon key.'; return false; }
+  S.live.url = url; S.live.key = key; $('#liveGo').disabled = true; $('#liveGo').textContent = 'Connecting';
+  try { await loadLive(); setMode('live'); clearInterval(S.live.timer); S.live.timer = setInterval(async () => { try { await loadLive(); renderAll(); } catch (e) { } }, 6000); $('#liveDlg').close(); setView(S.view, false); return true; }
+  catch (e) { err.textContent = 'Could not read your project (' + e.message + '). Check the URL and key, and that schema.sql was run. The hosted preview cannot reach other servers; use the downloaded file.'; return false; }
+  finally { $('#liveGo').disabled = false; $('#liveGo').textContent = 'Connect'; }
+}
+function goDemo() { clearInterval(S.live.timer); loadDemo(); setMode('demo'); renderAll(); }
+function boot() {
+  loadDemo(); setMode('demo');
+  $$('.tab').forEach(t => t.onclick = () => setView(t.dataset.view));
+  $('#modeDemo').onclick = goDemo;
+  $('#modeLive').onclick = () => { if (S.mode === 'live') return; $('#liveErr').textContent = ''; $('#liveDlg').showModal(); };
+  $('#liveCancel').onclick = () => $('#liveDlg').close();
+  $('#liveForm').addEventListener('submit', (e) => { e.preventDefault(); goLive(); });
+  $('#themeBtn').onclick = () => { const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches; r.dataset.theme = dark ? 'light' : 'dark'; renderAll(); };
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (S.view !== 'phones') renderAll(); }, 180); });
+  addEventListener('hashchange', () => setView(location.hash.slice(1), false));
+  setView(location.hash.slice(1) || 'round', false);
+}
+document.addEventListener('DOMContentLoaded', boot);
+
+</script>
+</body>
+</html>
